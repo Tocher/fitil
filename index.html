@@ -13,138 +13,352 @@
 <body>
 <canvas id="game" width="960" height="720" tabindex="0" aria-label="Игра «Фитиль»"></canvas>
 <script>
-// Башня «Фитиля». Экраны идут снизу вверх.
-// Платформа: [x, top, w, kind, h?], top = высота верхней грани над низом экрана.
-// kind: 'stone' | 'wood' | 'oil' (скользко) | 'pillar' (вертикальная преграда)
+// Башня «Фитиля»: 4 зоны по 3 экрана. top = высота верхней грани над низом ЗОНЫ (0..1080).
+// p: [x, top, w, kind, h?], kind: stone | wood | oil (скользко)
+// o: объекты. toad, buckets, rope, shroom, web, moth, gear, pendulum, cuckoo, rocket, cloud, vane
 (function (root) {
-  const SCREENS = [
-    { zone: 'well', name: 'Дно колодца', p: [
-      [24, 24, 432, 'stone', 24], [300, 92, 100, 'stone'], [150, 166, 90, 'stone'], [40, 246, 80, 'stone'], [200, 316, 90, 'stone'] ] },
-    { zone: 'well', name: 'Мокрая кладка', p: [
-      [350, 32, 80, 'stone'], [220, 112, 70, 'stone'], [70, 176, 84, 'stone'], [216, 262, 62, 'stone'], [350, 334, 80, 'stone'] ] },
-    { zone: 'roots', name: 'Корни', p: [
-      [226, 60, 60, 'wood'], [104, 124, 70, 'wood'], [24, 214, 60, 'wood'], [170, 286, 64, 'wood'], [320, 338, 56, 'wood'] ] },
-    { zone: 'roots', name: 'Грибница', p: [
-      [404, 66, 52, 'wood'], [270, 140, 56, 'wood'], [130, 206, 56, 'wood'], [252, 290, 50, 'wood'], [122, 344, 60, 'wood'] ] },
-    { zone: 'clock', name: 'Часовой ход', p: [
-      [36, 84, 60, 'stone'], [180, 150, 84, 'oil'], [340, 214, 70, 'stone'], [206, 296, 74, 'oil'] ] },
-    { zone: 'clock', name: 'Большая шестерня', p: [
-      [60, 20, 60, 'stone'], [200, 92, 70, 'oil'], [360, 156, 60, 'stone'], [230, 240, 60, 'oil'], [90, 306, 60, 'stone'] ] },
-    { zone: 'sky', name: 'Сквозняк', p: [
-      [230, 44, 70, 'wood'], [380, 122, 60, 'wood'], [240, 196, 60, 'wood'], [90, 264, 64, 'wood'], [230, 338, 60, 'wood'] ], wind: 0.035 },
-    { zone: 'sky', name: 'Фонарь маяка', p: [
-      [370, 64, 64, 'stone'], [226, 136, 56, 'stone'], [80, 204, 60, 'stone'], [180, 280, 140, 'stone'] ], wind: 0.045, goal: [238, 280] },
+  const ZONES = [
+    // КОЛОДЕЦ. Проход наверх закрыт решёткой: надо спуститься к верёвке и поджечь её.
+    { zone: 'well', names: ['Жабья почта', 'Два ведра', 'Плевок судьбы'],
+      p: [ [24, 24, 432, 'stone', 24], [200, 158, 90, 'stone'], [340, 236, 90, 'stone'], [190, 316, 80, 'stone'],
+        [340, 530, 90, 'stone'], [270, 478, 60, 'stone'], [36, 500, 110, 'stone'],
+        [24, 640, 296, 'stone'], [400, 640, 56, 'stone'],
+        [190, 780, 80, 'stone'], [256, 962, 80, 'stone'], [40, 985, 100, 'stone'] ],
+      o: [ { type: 'toad', x: 44, top: 24 }, { type: 'buckets', x: 60, x2: 190, top: 400 },
+        { type: 'rope', x: 70, top: 626, len: 66, gate: [320, 640, 80, 14] },
+        { type: 'toad', x: 60, top: 640, period: 70 }, { type: 'buckets', x: 300, x2: 400, top: 855 }, { type: 'toad', x: 60, top: 985, period: 60 } ] },
+    // КОРНИ. Развилка: слева короткий путь по паутине над пустотой, справа длинный по доскам.
+    { zone: 'roots', names: ['Грибной батут', 'Липкая развилка', 'Мотылёк влюблён'],
+      p: [ [210, 34, 120, 'wood'], [214, 230, 84, 'wood'],
+        [320, 300, 76, 'wood'], [396, 390, 60, 'wood'], [270, 466, 64, 'wood'], [390, 545, 60, 'wood'], [180, 620, 130, 'wood'],
+        [340, 700, 70, 'wood'], [210, 775, 60, 'wood'], [160, 960, 64, 'wood'], [320, 1040, 80, 'wood'] ],
+      o: [ { type: 'shroom', x: 70, top: 50 }, { type: 'web', x: 100, top: 364, w: 52, h: 48 }, { type: 'web', x: 196, top: 462, w: 52, h: 48 }, { type: 'web', x: 90, top: 558, w: 52, h: 48 },
+        { type: 'moth', x: 250, top: 740, range: 150 }, { type: 'shroom', x: 60, top: 790 }, { type: 'moth', x: 250, top: 1000, range: 130 } ] },
+    // ЧАСЫ. Всё движется, важен ритм.
+    { zone: 'clock', names: ['Чёртово колесо', 'Маятник', 'Ку-ку'],
+      p: [ [150, 40, 110, 'stone'], [120, 300, 76, 'stone'], [384, 505, 72, 'stone'], [250, 585, 64, 'oil'], [24, 655, 110, 'stone'],
+        [190, 735, 56, 'oil'], [340, 760, 80, 'stone'], [320, 1000, 64, 'stone'], [150, 1062, 84, 'stone'] ],
+      o: [ { type: 'gear', x: 340, top: 180, r: 86, n: 4, speed: -0.012 }, { type: 'pendulum', x: 250, top: 570, len: 170 },
+        { type: 'cuckoo', x: 24, top: 655, side: 1 }, { type: 'gear', x: 170, top: 890, r: 84, n: 4, speed: 0.013 }, { type: 'cuckoo', x: 456, top: 1000, side: -1, phase: 120 } ] },
+    // НЕБО. Финальный аттракцион.
+    { zone: 'sky', names: ['Флюгер', 'Поджигай и молись', 'Фонарь маяка'], wind: 0.03, goal: [238, 1000],
+      p: [ [170, 36, 120, 'wood'], [396, 196, 60, 'wood'], [350, 520, 96, 'stone'], [150, 765, 100, 'wood'], [180, 1000, 140, 'stone'] ],
+      o: [ { type: 'vane', x: 240, top: 118 }, { type: 'cloud', x: 270, top: 275 }, { type: 'cloud', x: 130, top: 350 }, { type: 'cloud', x: 250, top: 435 },
+        { type: 'rocket', x: 400, top: 520, climb: 335 }, { type: 'cloud', x: 320, top: 845 }, { type: 'vane', x: 250, top: 905, arm: 130 } ] },
   ];
-  if (typeof module !== 'undefined') module.exports = SCREENS; else root.FITIL_SCREENS = SCREENS;
+  if (typeof module !== 'undefined') module.exports = ZONES; else root.FITIL_SCREENS = ZONES;
 })(this);
 
 </script>
 <script>
 // Логика «Фитиля» без отрисовки. Шаг строго 1/60 с. Работает и в браузере, и в Node.
+// Случайности нет: всё движется по часам g.frames, поэтому любой ритм можно выучить.
 (function (root) {
-  const W = 480, H = 360, WALL = 24;
+  const W = 480, H = 360, WALL = 24, TAU = Math.PI * 2;
   const T = { gravity: 0.28, maxFall: 9.5, walk: 1.5, jumpMin: 2.6, jumpMax: 8.6, jumpX: 3.1,
-    chargeFrames: 38, bounce: 0.5, oilFriction: 0.965, oilAccel: 0.07, splatDrop: 190, splatFrames: 45, windPeriod: 720 };
+    chargeFrames: 38, bounce: 0.5, oilFriction: 0.965, oilAccel: 0.07, splatDrop: 230, splatFrames: 45, windPeriod: 480,
+    carry: 0.7, ropeBurn: 60, webLife: 120, webBack: 200, cloudLife: 62, cloudBack: 150, fuse: 105, toadHold: 34 };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-  function buildLevel(screens) {
-    const height = screens.length * H, solids = [];
-    screens.forEach((s, i) => {
-      const bottom = height - i * H;
-      s.p.forEach(([x, top, w, kind, h]) => solids.push({ x, y: bottom - top, w, h: h || 14, kind, zone: s.zone, screen: i, id: solids.length }));
-    });
-    const walls = [{ x: 0, y: -H, w: WALL, h: height + H, kind: 'wall', id: -1 }, { x: W - WALL, y: -H, w: WALL, h: height + H, kind: 'wall', id: -2 }];
+  // ---------- Уровень ----------
+  // Зона: { zone, names[], wind?, goal?, p: [[x, top, w, kind, h?]], o: [{ type, x, top, ... }] }, top = высота над низом зоны.
+  function buildLevel(zones) {
+    const screens = [], solids = [], things = [];
+    zones.forEach(z => z.names.forEach((name, i) => screens.push({ zone: z.zone, name, wind: z.wind || 0, goal: z.goal && i === z.names.length - 1 ? [z.goal[0], z.goal[1] - i * H] : undefined })));
+    const height = screens.length * H; let first = 0;
+    for (const z of zones) {
+      const bottom = height - first * H, Y = top => bottom - top;
+      for (const [x, top, w, kind, h] of z.p) solids.push({ x, y: Y(top), w, h: h || 14, kind, zone: z.zone, screen: clamp(first + Math.floor(top / H), first, first + z.names.length - 1), id: solids.length });
+      for (const o of z.o) {
+        const t = Object.assign({ phase: 0 }, o, { id: things.length, zone: z.zone, y: Y(o.top) });
+        if (t.type === 'rope') t.gate = { x: o.gate[0], y: Y(o.gate[1]), w: o.gate[2], h: o.gate[3], kind: 'gate', id: -10 - t.id };
+        if (t.type === 'gear' || t.type === 'pendulum') { t.cx = o.x; t.cy = t.y; }
+        things.push(t);
+      }
+      first += z.names.length;
+    }
+    const walls = [{ x: 0, y: -2 * H, w: WALL, h: height + 2 * H, kind: 'wall', id: -1 }, { x: W - WALL, y: -2 * H, w: WALL, h: height + 2 * H, kind: 'wall', id: -2 }];
     const gi = screens.findIndex(s => s.goal);
     const goal = { x: screens[gi].goal[0], y: height - gi * H - screens[gi].goal[1] - 36, w: 24, h: 36 };
-    return { screens, height, solids, walls, all: solids.concat(walls), goal };
+    return { screens, height, solids, things, walls, all: solids.concat(walls), goal };
+  }
+
+  // ---------- Объекты ----------
+  const deck = (t, i, w) => ({ x: 0, y: 0, w, h: 10, px: 0, py: 0, vx: 0, on: true, kind: t.type, thing: t.id, i, id: -100 - t.id * 10 - i });
+  function makeThing(d) {
+    const t = Object.assign({}, d);
+    switch (t.type) {
+      case 'toad': Object.assign(t, { w: 44, h: 26, y: d.y - 26, hold: 0, cool: 0, look: 1, dirs: d.dirs || [1, -1], period: d.period || 80, up: d.up || 9.8, push: d.push || 3.4 }); break;
+      case 'buckets': Object.assign(t, { d: 0, travel: d.travel || 45, decks: [deck(t, 0, 46), deck(t, 1, 46)] }); break;
+      case 'rope': Object.assign(t, { burn: 0, done: false, open: 0 }); break;
+      case 'shroom': Object.assign(t, { w: d.w || 50, squash: 0, power: 0, decks: [deck(t, 0, d.w || 50)] }); break;
+      case 'web': Object.assign(t, { burn: 0, gone: 0 }); break;
+      case 'moth': Object.assign(t, { hx: d.x, hy: d.y, mode: 'home', daze: 0, range: d.range || 150, vx: 0, vy: 0 }); break;
+      case 'gear': Object.assign(t, { angle: 0, n: d.n || 4, decks: Array.from({ length: d.n || 4 }, (_, i) => deck(t, i, d.w || 46)) }); break;
+      case 'pendulum': Object.assign(t, { angle: 0, period: d.period || 200, amp: d.amp || 0.75, decks: [deck(t, 0, d.w || 56)] }); break;
+      case 'cuckoo': Object.assign(t, { ext: 0, warn: 0, period: d.period || 240, reach: d.reach || 46, push: d.push || 4.6, lift: d.lift || 6.5 }); break;
+      case 'rocket': Object.assign(t, { fuse: 0, fly: 0, gone: 0, rise: 0, rider: false, w: 20, h: 38, y: d.y - 38, y0: d.y - 38, climb: d.climb || 240 }); break;
+      case 'cloud': Object.assign(t, { wear: 0, gone: 0, decks: [deck(t, 0, d.w || 60)] }); break;
+      case 'vane': Object.assign(t, { side: 0, arm: d.arm || 115, decks: [deck(t, 0, d.w || 54)] }); break;
+    }
+    place(t, 0); if (t.decks) for (const k of t.decks) { k.px = k.x; k.py = k.y; }
+    return t;
+  }
+  // Положение подвижных площадок в момент f.
+  function place(t, f) {
+    const D = t.decks;
+    if (t.type === 'buckets') { D[0].x = t.x; D[0].y = t.y + t.d; D[1].x = t.x2; D[1].y = t.y - t.d; }
+    else if (t.type === 'shroom' || t.type === 'cloud') { D[0].x = t.x; D[0].y = t.y; }
+    else if (t.type === 'gear') { t.angle = t.phase + f * t.speed; D.forEach((k, i) => { const a = t.angle + i * TAU / t.n; k.x = t.cx + Math.cos(a) * t.r - k.w / 2; k.y = t.cy + Math.sin(a) * t.r; }); }
+    else if (t.type === 'pendulum') { t.angle = t.amp * Math.sin((f + t.phase) / t.period * TAU); D[0].x = t.cx + Math.sin(t.angle) * t.len - D[0].w / 2; D[0].y = t.cy + Math.cos(t.angle) * t.len; }
+    else if (t.type === 'vane') { t.side = clamp(2 * Math.sin(f / T.windPeriod * TAU), -1, 1); D[0].x = t.x + t.side * t.arm - D[0].w / 2; D[0].y = t.y; }
   }
 
   function createGame(level) {
-    return { level, time: 0, frames: 0, jumps: 0, falls: 0, best: 0, won: false, wind: 0, events: [],
-      player: { x: 90, y: level.height - 24 - 20, w: 16, h: 20, vx: 0, vy: 0, facing: 1, state: 'idle',
-        grounded: true, ground: level.solids[0], charge: 0, chargeFrames: 0, peakY: 0, stun: 0, bounced: false } };
+    return { level, time: 0, frames: 0, jumps: 0, falls: 0, best: 0, won: false, wind: 0, events: [], things: level.things.map(makeThing),
+      player: { x: 150, y: level.height - 24 - 20, w: 16, h: 20, vx: 0, vy: 0, facing: 1, state: 'idle',
+        grounded: true, ground: level.solids[0], charge: 0, chargeFrames: 0, peakY: 0, stun: 0, bounced: false, hold: null } };
+  }
+  function cloneGame(g) {
+    const n = Object.assign({}, g, { events: [], player: Object.assign({}, g.player) });
+    n.things = g.things.map(t => { const c = Object.assign({}, t); if (t.decks) c.decks = t.decks.map(k => Object.assign({}, k)); return c; });
+    const r = g.player.ground; if (r && r.thing != null) n.player.ground = r.kind === 'web' ? Object.assign({}, r) : n.things[r.thing].decks[r.i];
+    return n;
   }
 
-  const screenOf = (level, p) => Math.max(0, Math.min(level.screens.length - 1, Math.floor((level.height - (p.y + p.h / 2)) / H)));
+  const screenOf = (level, p) => clamp(Math.floor((level.height - (p.y + p.h / 2)) / H), 0, level.screens.length - 1);
   const heightOf = (level, p) => Math.max(0, (level.height - 24 - (p.y + p.h)) / 20); // метры
-  const windAt = (level, s, frames) => (level.screens[s].wind || 0) * Math.sin(frames / T.windPeriod * Math.PI * 2);
+  const windAt = (level, s, frames) => level.screens[s].wind * Math.sin(frames / T.windPeriod * TAU);
   const hit = (p, r) => p.x < r.x + r.w && p.x + p.w > r.x && p.y < r.y + r.h && p.y + p.h > r.y;
 
   function step(g, input) {
     const p = g.player, L = g.level, emit = (type, d) => g.events.push(Object.assign({ type, x: p.x + p.w / 2, y: p.y + p.h }, d));
     if (g.won) return;
     g.frames++; g.time = g.frames / 60;
-    const scr = screenOf(L, p), dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    g.wind = windAt(L, scr, g.frames);
+    const f = g.frames, scr = screenOf(L, p), dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    g.wind = windAt(L, scr, f);
+    const air = (vx, vy) => { p.grounded = false; p.ground = null; p.hold = null; p.vx = vx; p.vy = vy; p.peakY = p.y; p.bounced = false; p.charge = 0; p.chargeFrames = 0; p.stun = 0; };
+    const solidHit = () => {
+      for (const r of L.all) if (r.y < p.y + p.h && r.y + r.h > p.y && hit(p, r)) return r;
+      for (const t of g.things) if (t.type === 'rope' && !t.done && hit(p, t.gate)) return t.gate;
+      return null;
+    };
 
-    if (p.grounded) {
-      const oil = p.ground && p.ground.kind === 'oil';
-      if (p.stun > 0) { p.stun--; p.state = 'splat'; p.vx = oil ? p.vx * T.oilFriction : 0; }
-      else if (input.jump || p.chargeFrames > 0) {
-        if (dir) p.facing = dir;
-        if (input.jump) p.chargeFrames++;
-        p.charge = Math.min(1, p.chargeFrames / T.chargeFrames);
-        p.state = 'charge'; p.vx = oil ? p.vx * T.oilFriction : 0;
-        if (!input.jump || p.charge >= 1) {
-          p.vy = -(T.jumpMin + (T.jumpMax - T.jumpMin) * p.charge); p.vx = dir * T.jumpX;
-          emit('jump', { power: p.charge });
-          p.grounded = false; p.ground = null; p.peakY = p.y; p.bounced = false; p.charge = 0; p.chargeFrames = 0; g.jumps++;
+    for (const t of g.things) tickThing(g, t, f, dir, air, emit);
+
+    if (p.hold) { p.vx = p.vy = 0; }
+    else {
+      // Площадка везёт героя
+      const k = p.grounded && p.ground && p.ground.thing != null && p.ground.kind !== 'web' ? p.ground : null;
+      if (k) { const ox = p.x; p.x += k.vx; p.y = k.y - p.h; if (solidHit()) p.x = ox; if (!k.on || solidHit()) { p.y = Math.min(p.y, k.py - p.h); air(0, 0); } }
+
+      if (p.grounded) {
+        const oil = p.ground.kind === 'oil', web = p.ground.kind === 'web';
+        if (p.stun > 0) { p.stun--; p.state = 'splat'; p.vx = oil ? p.vx * T.oilFriction : 0; }
+        else if (input.jump || p.chargeFrames > 0) {
+          if (dir) p.facing = dir;
+          if (input.jump) p.chargeFrames++;
+          p.charge = Math.min(1, p.chargeFrames / T.chargeFrames);
+          p.state = 'charge'; p.vx = oil ? p.vx * T.oilFriction : 0;
+          if (!input.jump || p.charge >= 1) {
+            const power = p.charge, push = p.ground.thing != null && !web ? p.ground.vx * T.carry : 0;
+            if (web) { const t = g.things[p.ground.thing]; t.gone = T.webBack; t.burn = 0; }
+            emit('jump', { power });
+            air(dir * T.jumpX + push, -(T.jumpMin + (T.jumpMax - T.jumpMin) * power)); g.jumps++;
+          }
+        } else if (web) { p.vx = 0; p.state = 'stuck'; if (dir) p.facing = dir; }
+        else {
+          if (oil) p.vx = clamp(dir ? p.vx + dir * T.oilAccel : p.vx * T.oilFriction, -T.walk, T.walk);
+          else p.vx = dir * T.walk;
+          if (dir) p.facing = dir;
+          p.state = dir ? 'walk' : 'idle';
         }
-      } else {
-        if (oil) p.vx = Math.max(-T.walk, Math.min(T.walk, (dir ? p.vx + dir * T.oilAccel : p.vx * T.oilFriction)));
-        else p.vx = dir * T.walk;
-        if (dir) p.facing = dir;
-        p.state = dir ? 'walk' : 'idle';
       }
-    }
-    if (!p.grounded) { p.vy = Math.min(T.maxFall, p.vy + T.gravity); p.vx += g.wind; }
+      if (!p.grounded) { p.vy = Math.min(T.maxFall, p.vy + T.gravity); p.vx += g.wind; }
 
-    p.x += p.vx;
-    for (const r of L.all) if (hit(p, r)) {
-      p.x = p.vx > 0 ? r.x - p.w : r.x + r.w;
-      if (!p.grounded) { emit('bounce', { side: Math.sign(p.vx) }); p.vx = -p.vx * T.bounce; p.bounced = true; } else p.vx = 0;
-      break;
-    }
-    if (p.grounded) {
-      const r = p.ground;
-      if (p.x + p.w <= r.x || p.x >= r.x + r.w) { p.grounded = false; p.ground = null; p.peakY = p.y; p.bounced = false; p.charge = 0; p.chargeFrames = 0; p.vy = 0; }
-    } else {
-      p.y += p.vy;
-      for (const r of L.all) if (hit(p, r)) {
-        if (p.vy > 0) {
-          p.y = r.y - p.h; p.vy = 0; p.grounded = true; p.ground = r;
-          const drop = p.y - p.peakY;
-          if (r.kind !== 'oil') p.vx = 0;
-          if (drop > T.splatDrop) { p.stun = T.splatFrames; g.falls++; emit('splat', { drop }); } else emit('land', { drop });
-        } else { p.y = r.y + r.h; p.vy = 0; emit('bonk'); }
-        break;
+      p.x += p.vx;
+      const side = solidHit();
+      if (side) {
+        p.x = p.vx > 0 ? side.x - p.w : side.x + side.w;
+        if (!p.grounded) { emit('bounce', { side: Math.sign(p.vx) }); p.vx = -p.vx * T.bounce; p.bounced = true; } else p.vx = 0;
       }
-      p.peakY = Math.min(p.peakY, p.y);
-      if (!p.grounded) p.state = p.vy < 0 ? 'rise' : 'fall';
+      if (p.grounded) {
+        const r = p.ground;
+        if (r.kind !== 'web' && (p.x + p.w <= r.x || p.x >= r.x + r.w)) { const vx = p.vx; air(vx, 0); }
+      } else moveY(g, dir, air, emit, solidHit);
+      touchThings(g, air, emit);
     }
+
     g.best = Math.max(g.best, heightOf(L, p));
     const now = screenOf(L, p);
     if (now !== scr) g.events.push({ type: 'screen', from: scr, to: now });
     if (p.grounded && hit(p, L.goal)) { g.won = true; p.state = 'idle'; emit('win'); }
   }
 
-  // Камера стоит, пока герой в прыжке, и плавно подъезжает, когда он приземлился на новую платформу:
-  // та оказывается в нижней трети кадра, выше видно следующие 2-3 прыжка. При срыве едет вниз за героем.
-  const CAM = { stand: 252, fallLine: 292, fallAim: 226, soft: 0.1, fast: 0.32 };
-  const camClamp = (level, y) => Math.max(0, Math.min(level.height - H, y));
-  function snapCamera(cam, g) { cam.target = cam.y = camClamp(g.level, g.player.y + g.player.h - CAM.stand); cam.v = 0; cam.falling = false; return cam; }
+  function moveY(g, dir, air, emit, solidHit) {
+    const p = g.player, feet = p.y + p.h; p.y += p.vy;
+    const land = r => {
+      p.y = r.y - p.h; p.vy = 0; p.grounded = true; p.ground = r; if (r.kind !== 'oil') p.vx = 0;
+      const drop = p.y - p.peakY;
+      if (drop > T.splatDrop) { p.stun = T.splatFrames; p.state = 'splat'; g.falls++; emit('splat', { drop }); } else emit('land', { drop });
+    };
+    const r = solidHit();
+    if (r) { if (p.vy > 0) land(r); else { p.y = r.y + r.h; p.vy = 0; emit('bonk'); } }
+    else if (p.vy > 0) {
+      // Площадки держат только сверху
+      for (const t of g.things) if (t.decks) for (const k of t.decks) {
+        if (p.grounded || !k.on || p.x + p.w <= k.x || p.x >= k.x + k.w || feet > Math.max(k.py, k.y) + 1.5 || p.y + p.h < k.y) continue;
+        if (t.type === 'shroom') { // чем быстрее падал, тем выше подбросит
+          const v = clamp(p.vy * 1.2, 8, 12.2); p.y = k.y - p.h; const vx = dir * T.jumpX; // без стрелок подбрасывает на месте, можно раскачаться
+          air(vx, -v); if (dir) p.facing = dir; t.squash = 22; t.power = v / 12.2; emit('boing', { power: t.power }); return;
+        }
+        land(k);
+      }
+    }
+    p.peakY = Math.min(p.peakY, p.y);
+    if (!p.grounded) p.state = p.vy < 0 ? 'rise' : 'fall';
+  }
+
+  function tickThing(g, t, f, dir, air, emit) {
+    const p = g.player;
+    if (t.decks) for (const k of t.decks) { k.px = k.x; k.py = k.y; }
+    switch (t.type) {
+      case 'toad': // глотает и выплёвывает туда, куда смотрела
+        if (t.cool > 0) t.cool--;
+        if (!t.hold) t.look = t.dirs[Math.floor((f + t.phase) / t.period) % t.dirs.length];
+        else if (--t.hold === 0) { p.x = t.x + t.w / 2 - 8; p.y = t.y - 14; air(t.look * t.push, -t.up); if (t.look) p.facing = t.look; t.cool = 50; emit('spit', { look: t.look }); }
+        break;
+      case 'buckets': {
+        const on = p.grounded && p.ground && p.ground.thing === t.id ? (p.ground.i ? -1 : 1) : 0;
+        t.d = on ? clamp(t.d + on * 0.5, -t.travel, t.travel) : t.d - Math.sign(t.d) * Math.min(Math.abs(t.d), 0.25); break;
+      }
+      case 'rope':
+        if (t.done) t.open++;
+        else if (t.burn > 0 && ++t.burn > T.ropeBurn) { t.done = true; emit('snap', { x: t.gate.x + t.gate.w / 2, y: t.gate.y }); }
+        break;
+      case 'shroom': if (t.squash > 0) t.squash--; break;
+      case 'web':
+        if (t.gone > 0) t.gone--;
+        else if (p.grounded && p.ground.kind === 'web' && p.ground.thing === t.id && ++t.burn > T.webLife) { t.burn = 0; t.gone = T.webBack; air(0, 0); emit('webout'); }
+        break;
+      case 'moth': {
+        const tx = p.x + 8, ty = p.y - 2, dx = tx - t.x, dy = ty - t.y, d = Math.hypot(dx, dy) || 1;
+        const lured = t.daze === 0 && !p.hold && Math.hypot(tx - t.hx, ty - t.hy) < t.range;
+        if (t.daze > 0) t.daze--;
+        let gx = t.hx + Math.sin(f / 47 + t.phase) * 16, gy = t.hy + Math.sin(f / 31 + t.phase) * 9, s = 1.3; t.mode = t.daze ? 'daze' : 'home';
+        if (lured) { gx = tx; gy = ty; s = p.charge > 0 ? 2.3 : 0.6; t.mode = p.charge > 0 ? 'rush' : 'curious'; }
+        const ex = gx - t.x, ey = gy - t.y, e = Math.hypot(ex, ey) || 1, m = Math.min(s, e);
+        t.vx += (ex / e * m - t.vx) * 0.12; t.vy += (ey / e * m - t.vy) * 0.12; t.x += t.vx; t.y += t.vy;
+        if (lured && d < 13) { const side = Math.sign(t.vx) || 1; t.daze = 170; t.vx = -side * 2; t.vy = -1.5; air(side * 2.3, -3.4); emit('moth', { side }); }
+        break;
+      }
+      case 'cuckoo': {
+        const c = (f + t.phase) % t.period, was = t.ext;
+        t.ext = c < 9 ? (c + 1) / 9 : c < 45 ? 1 : c < 65 ? 1 - (c - 45) / 20 : 0; t.warn = c > t.period - 45 ? c - (t.period - 45) : 0;
+        if (c === 0) emit('cuckoo', { x: t.x, y: t.y });
+        if (c < 9 && t.ext > was && !p.hold) { const w = t.reach * t.ext, b = { x: t.side > 0 ? t.x : t.x - w, y: t.y - 22, w, h: 22 };
+          if (hit(p, b)) { p.x = t.side > 0 ? Math.max(p.x, b.x + b.w - 2) : Math.min(p.x, b.x - p.w + 2); air(t.side * t.push, -t.lift); p.facing = t.side; emit('knock', { side: t.side }); } }
+        break;
+      }
+      case 'rocket':
+        if (t.gone > 0) { if (--t.gone === 0) { t.y = t.y0; t.rise = 0; } }
+        else if (t.fly > 0) {
+          const v = Math.min(5.6, 0.6 + t.fly * 0.13); t.fly++; t.rise += v; t.y = t.y0 - t.rise;
+          if (t.rider) { p.x = t.x + t.w / 2 - 8; p.y = t.y - 6; p.vx = p.vy = 0; p.state = 'ride'; if (dir) p.facing = dir; }
+          if (t.rise >= t.climb) { emit('boom', { x: t.x + 10, y: t.y + 10 }); if (t.rider) air(dir * T.jumpX, -5); t.rider = false; t.fly = 0; t.gone = 170; }
+        } else if (t.fuse > 0 && --t.fuse === 0) {
+          t.fly = 1; t.rider = !p.hold && hit(p, { x: t.x - 6, y: t.y, w: t.w + 12, h: t.h }); emit('launch', { x: t.x + 10, y: t.y0 + 38 });
+          if (t.rider) { air(0, 0); p.hold = 'rocket'; p.state = 'ride'; }
+        }
+        break;
+      case 'cloud':
+        if (t.gone > 0) { if (--t.gone === 0) t.wear = 0; }
+        else if (p.grounded && p.ground && p.ground.thing === t.id) { if (++t.wear > T.cloudLife) { t.gone = T.cloudBack; emit('puff', { x: t.x + t.decks[0].w / 2, y: t.y }); } }
+        else if (t.wear > 0) t.wear = Math.max(0, t.wear - 0.5);
+        t.decks[0].on = t.gone === 0; break;
+    }
+    if (t.decks) { place(t, f); for (const k of t.decks) k.vx = k.x - k.px; }
+  }
+
+  function touchThings(g, air, emit) {
+    const p = g.player;
+    for (const t of g.things) {
+      if (p.hold) return;
+      if (Math.abs(t.y - p.y) > 400) continue;
+      if (t.type === 'toad' && !t.cool && hit(p, { x: t.x + 6, y: t.y, w: t.w - 12, h: t.h })) {
+        air(0, 0); p.hold = 'toad'; p.state = 'held'; p.x = t.x + t.w / 2 - 8; p.y = t.y + 6; t.hold = T.toadHold; emit('gulp');
+      } else if (t.type === 'rope' && !t.done && !t.burn && hit(p, { x: t.x - 3, y: t.y, w: 6, h: t.len })) { t.burn = 1; emit('ignite', { x: t.x }); }
+      else if (t.type === 'web' && !t.gone && !p.grounded && hit(p, { x: t.x + 8, y: t.y + 8, w: t.w - 16, h: t.h - 16 })) {
+        air(0, 0); p.grounded = true; p.state = 'stuck'; p.ground = { x: p.x - 4, y: p.y + p.h, w: 24, h: 4, kind: 'web', thing: t.id, i: 0, vx: 0, id: -100 - t.id * 10 }; t.burn = 0; emit('web');
+      } else if (t.type === 'rocket' && !t.fuse && !t.fly && !t.gone && hit(p, t)) { t.fuse = T.fuse; emit('fuse', { x: t.x + 10 }); }
+    }
+  }
+
+  // ---------- Камера ----------
+  // Стоит, пока герой в обычном прыжке, и плавно подъезжает, когда он приземлился: площадка в нижней трети кадра.
+  // При срыве едет вниз за героем, при большом подлёте (жаба, гриб, ракета) едет вверх.
+  const CAM = { stand: 252, fallLine: 292, fallAim: 226, riseLine: 84, riseAim: 120, soft: 0.1, fast: 0.32, up: 0.2 };
+  const camClamp = (level, y) => clamp(y, 0, level.height - H);
+  function snapCamera(cam, g) { cam.target = cam.y = camClamp(g.level, g.player.y + g.player.h - CAM.stand); cam.v = 0; cam.mode = 'stand'; return cam; }
   function stepCamera(cam, g) {
-    const p = g.player, feet = p.y + p.h;
-    if (p.grounded) { cam.falling = false; cam.target = p.ground.y - CAM.stand; }
-    else if (p.vy > 0 && feet - cam.y > CAM.fallLine) cam.falling = true;
-    if (cam.falling) cam.target = feet - CAM.fallAim;
+    const p = g.player, feet = p.y + p.h, ride = p.hold === 'rocket';
+    if (p.grounded || p.hold === 'toad') { cam.mode = 'stand'; cam.target = (p.grounded && p.ground ? p.ground.y : feet) - CAM.stand; }
+    else if (p.vy > 0 && feet - cam.y > CAM.fallLine) cam.mode = 'fall';
+    else if ((p.vy < 0 || ride) && p.y - cam.y < CAM.riseLine) cam.mode = 'rise';
+    if (cam.mode === 'fall') cam.target = feet - CAM.fallAim;
+    if (cam.mode === 'rise') cam.target = Math.min(cam.target, p.y - CAM.riseAim);
     cam.target = camClamp(g.level, cam.target);
-    const w = cam.falling ? CAM.fast : CAM.soft; // пружина без перелёта
+    const w = cam.mode === 'fall' ? CAM.fast : cam.mode === 'rise' ? CAM.up : CAM.soft; // пружина без перелёта
     cam.v += w * w * (cam.target - cam.y) - 2 * w * cam.v; cam.y = camClamp(g.level, cam.y + cam.v);
   }
 
-  const api = { W, H, WALL, T, CAM, buildLevel, createGame, step, screenOf, heightOf, snapCamera, stepCamera };
+  const api = { W, H, WALL, T, CAM, buildLevel, createGame, cloneGame, step, screenOf, heightOf, snapCamera, stepCamera };
   if (typeof module !== 'undefined') module.exports = api; else root.FitilCore = api;
 })(this);
+
+</script>
+<script>
+// Временная графика объектов, пока готовится things.js. Интерфейс тот же.
+window.FitilThings = { create(C, level) {
+  const ink = '#0a0c20', S = Math.sin, R = Math.round;
+  function kit(c) {
+    const b = (s, x, y, w, h) => { c.fillStyle = s; c.fillRect(R(x), R(y), R(w), R(h)); };
+    const o = (s, x, y, rx, ry) => { for (let i = -ry; i <= ry; i++) { const w = Math.floor(rx * Math.sqrt(1 - i * i / ((ry + 0.3) ** 2))); b(s, x - w, R(y) + i, 2 * w + 1, 1); } };
+    const l = (s, x, y, u, v, z) => { const n = Math.max(1, Math.abs(R(u - x)), Math.abs(R(v - y))); for (let i = 0; i <= n; i++) b(s, x + (u - x) * i / n, y + (v - y) * i / n, z, z); };
+    const eye = (x, y, dx, dy) => { o(ink, x, y, 4, 4); o('#fff', x, y, 3, 3); b(ink, x - 1 + dx, y - 1 + dy, 2, 3); };
+    const plank = (k, y, a, d) => { b(ink, k.x - 1, y - 1, k.w + 2, 12); b(d, k.x, y, k.w, 10); b(a, k.x, y, k.w, 2); };
+    return { b, o, l, eye, plank };
+  }
+  function draw(c, t, f, cy) {
+    const { b, o, l, eye, plank } = kit(c), y = t.y - cy, D = t.decks, Y = D && D.map(k => R(k.y - cy));
+    switch (t.type) {
+      case 'toad': { const m = t.x + 22, d = t.look * 5, q = t.hold ? 4 : t.cool > 40 ? -4 : 0;
+        o(ink, m, y + 15, 22 + q, 12); o('#2f7d4b', m, y + 15, 21 + q, 11); o('#64b85c', m, y + 11, 17 + q, 6); if (t.hold) { o('#ffb054', m, y + 17, 12, 6); o('#ffe9a0', m, y + 17, 6, 3); }
+        eye(m + d - 8, y + 2, t.look, t.look ? 0 : -1); eye(m + d + 8, y + 2, t.look, t.look ? 0 : -1); b(ink, m + d - 9, y + 15, 18, 2); b('#ff7d86', m + d - 6 + t.look * 5, y + 15, 12, 2); break; }
+      case 'buckets': { const top = y - 150; for (let i = 0; i < 2; i++) { const x = D[i].x + 23; l('#8a93ad', x, top, x, Y[i] - 14, 1); l('#8a93ad', x, Y[i] - 14, D[i].x + 2, Y[i], 1); l('#8a93ad', x, Y[i] - 14, D[i].x + 43, Y[i], 1);
+        b(ink, D[i].x - 1, Y[i] - 1, 48, 25); b('#8d4f37', D[i].x, Y[i], 46, 23); b('#ffc77c', D[i].x, Y[i], 46, 2); b('#5b3230', D[i].x, Y[i] + 8, 46, 3); b('#5b3230', D[i].x, Y[i] + 17, 46, 2); }
+        l('#8a93ad', D[0].x + 23, top, D[1].x + 23, top, 2); break; }
+      case 'rope': { const g = t.gate, gy = g.y - cy; if (!t.done) { l('#c98b4d', t.x, y, t.x, y + t.len, 2); o('#ffd08a', t.x, y + t.len, 4, 4); if (f % 50 < 12) b('#fff', t.x - 1, y + t.len - 6, 3, 3);
+          if (t.burn) { const v = y + t.len * (1 - t.burn / 60); o('#ff7a2e', t.x, v, 6, 7); o('#ffe27a', t.x, v, 3, 4); } }
+        const s = Math.min(g.w, t.open * 4); if (!t.done || s < g.w) { b(ink, g.x + s, gy, g.w - s, 14); for (let x = g.x + s; x < g.x + g.w; x += 10) b('#8d97b5', x, gy, 4, 14); b('#d9e2ff', g.x + s, gy, g.w - s, 2); if (!s) { b(ink, g.x + 32, gy + 3, 16, 13); b('#ffc654', g.x + 33, gy + 4, 14, 11); b(ink, g.x + 39, gy + 7, 2, 5); } } break; }
+      case 'shroom': { const q = R(t.squash / 22 * 7), m = t.x + t.w / 2; b(ink, m - 9, y + 8, 18, 28); b('#f4dcc0', m - 8, y + 8, 16, 27); o(ink, m, y + 9 + q, 26, 9); o('#e8486b', m, y + 9 + q, 25, 8); b('#ff9fb0', t.x + 4, y + q, t.w - 8, 2); for (const x of [-14, 0, 14]) o('#ffe7ea', m + x, y + 7 + q, 3, 2); b(ink, m - 5, y + 20, 2, 4); b(ink, m + 4, y + 20, 2, 4); b(ink, m - 1, y + 27, 3, q ? 4 : 1); break; }
+      case 'web': { if (t.gone > 40) break; const m = t.x + t.w / 2, n = y + t.h / 2, s = t.burn ? '#ffb46a' : '#dfe9ff', k = 1 - t.burn / 160; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, e = a + Math.PI / 4; l(s, m, n, m + Math.cos(a) * 26 * k, n + S(a) * 24 * k, 1); for (const r of [10, 18, 24]) l(s, m + Math.cos(a) * r * k, n + S(a) * r * k, m + Math.cos(e) * r * k, n + S(e) * r * k, 1); }
+        o(ink, t.x + t.w, y + 4, 5, 4); eye(t.x + t.w, y + 3, -1, 0); break; }
+      case 'moth': { const w = f % 8 < 4 ? 9 : 5, rush = t.mode === 'rush'; for (const d of [-1, 1]) { o(ink, t.x + d * 8, y - 2, w, 6); o(rush ? '#ff8fc0' : '#c8a2ff', t.x + d * 8, y - 2, w - 1, 5); } o(ink, t.x, y, 6, 8); o('#ffe3b0', t.x, y, 5, 7); if (t.daze) { b(ink, t.x - 4, y - 3, 3, 1); b(ink, t.x + 2, y - 3, 3, 1); b('#ffe27a', t.x + S(f / 6) * 12, y - 14, 3, 3); } else { b(rush ? '#ff2e6e' : ink, t.x - 4, y - 4, 3, 4); b(rush ? '#ff2e6e' : ink, t.x + 2, y - 4, 3, 4); } break; }
+      case 'gear': { const x = t.cx, n = t.cy - cy; for (let i = 0; i < 48; i++) { const a = i * Math.PI / 24 + t.angle; o(i % 4 < 2 ? '#c4823a' : '#7c4a2c', x + Math.cos(a) * (t.r - 14), n + S(a) * (t.r - 14), 5, 5); } for (let i = 0; i < t.n; i++) { l('#9a6233', x, n, D[i].x + D[i].w / 2, Y[i] + 4, 3); } o(ink, x, n, 10, 10); o('#ffc654', x, n, 8, 8); D.forEach((k, i) => plank(k, Y[i], '#fff0a0', '#dc8032')); break; }
+      case 'pendulum': l('#b98a4a', t.cx, t.cy - cy, D[0].x + D[0].w / 2, Y[0], 3); o(ink, t.cx, t.cy - cy, 7, 7); o('#ffc654', t.cx, t.cy - cy, 5, 5); o(ink, D[0].x + 28, Y[0] + 10, 24, 14); o('#b8692f', D[0].x + 28, Y[0] + 10, 22, 12); plank(D[0], Y[0], '#fff0a0', '#dc8032'); break;
+      case 'cuckoo': { const s = t.side, j = t.warn ? S(f) * 2 : 0, e = t.reach * t.ext, x = t.x + s * e; b(ink, t.x - 5 + j, y - 28, 10, 30); b(t.warn ? '#ff7040' : '#8a4a30', t.x - 4 + j, y - 27, 8, 28); if (t.ext > 0) { for (let i = 0; i < e - 10; i += 4) b(i % 8 ? '#dfe5f5' : '#8f98b5', t.x + s * i, y - 13, 3, 6); o(ink, x - s * 11, y - 11, 13, 11); o('#4fb4e8', x - s * 11, y - 11, 12, 10); eye(x - s * 8, y - 15, s, 0); b('#ffb52e', s > 0 ? x : x - 8, y - 12, 8, 5); } break; }
+      case 'rocket': { if (t.gone) break; const j = t.fuse ? S(f * 2) * (1 + (105 - t.fuse) / 40) : 0, x = t.x + j; b('#b98a4a', x + 9, y + 26, 3, 14); b(ink, x, y + 6, 20, 24); b('#e8453c', x + 1, y + 7, 18, 22); b('#fff2ca', x + 1, y + 21, 18, 3); for (let i = 0; i < 9; i++) b('#ffcb68', x + 10 - i, y - 2 + i, 2 * i + 1, 1); eye(x + 6, y + 14, 0, t.fuse ? -1 : 0); eye(x + 14, y + 14, 0, t.fuse ? -1 : 0); if (t.fuse && f % 6 < 4) o('#ffe27a', x + 10, y + 36, 4, 4); if (t.fly) for (let i = 0; i < 8; i++) o(i % 2 ? '#ffe27a' : '#ff7a2e', x + 10 + S(f + i * 2) * 4, y + 36 + i * 6, 6 - i / 2 | 0, 4); break; }
+      case 'cloud': { if (t.gone > 30) break; const k = D[0], q = t.wear / 62, m = k.x + k.w / 2, w = t.gone ? 14 : 30 - q * 12; o('#8ea4e6', m, y + 9, w | 0, 8); o('#eef4ff', m - 12 * (1 - q), y + 7, 13, 7); o('#eef4ff', m + 12 * (1 - q), y + 7, 13, 7); b('#fff', k.x + 3, y, k.w - 6, 2); b(ink, m - 7, y + 7, 4, t.wear ? 4 : 1); b(ink, m + 4, y + 7, 4, t.wear ? 4 : 1); if (t.wear > 20) b('#58c8ff', m + 16, y + 6 + f % 20 / 2, 2, 4); break; }
+      case 'vane': { const k = D[0], n = Y[0] + 14; b(ink, t.x - 3, n - 26, 6, 60); b('#7f86b8', t.x - 2, n - 25, 4, 58); l('#b0b8dc', t.x, n, k.x + k.w / 2, n - 4, 3); const d = Math.sign(t.side) || 1; o(ink, t.x + d * 2, n - 28, 13, 6); o('#8fd3e8', t.x + d * 2, n - 28, 11, 4); b('#8fd3e8', t.x - d * 14 - 2, n - 33, 5, 11); plank(k, Y[0], '#ffe3aa', '#d55d47'); break; }
+    }
+  }
+  const bits = [], burst = (x, y, n, cs, v) => { for (let i = 0; i < n && bits.length < 160; i++) { const a = i * 2.4, s = v * (0.4 + (i * 7 % 10) / 12); bits.push({ x, y, vx: Math.cos(a) * s, vy: S(a) * s, n: 40 + i % 20, c: cs[i % cs.length] }); } };
+  return { back(c, g, f, cy) { for (const t of g.things) if (t.type === 'gear' || t.type === 'pendulum' || t.type === 'buckets' || Math.abs(t.y - cy - 180) < 420) draw(c, t, f, cy); },
+    front(c, g, f, cy) { for (const p of bits) { c.fillStyle = p.c; c.fillRect(R(p.x), R(p.y - cy), p.n < 14 ? 1 : 3, p.n < 14 ? 1 : 3); } },
+    tick() { for (let i = bits.length; i--;) { const p = bits[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.05; if (--p.n < 0) bits.splice(i, 1); } }, reset() { bits.length = 0; },
+    onEvent(e) { const k = { boom: [70, ['#ff5a7a', '#ffe27a', '#7ae8ff', '#b28aff'], 4], spit: [12, ['#8fe07a', '#d8ffc0'], 2], boing: [10, ['#ff9fb0', '#fff'], 2], puff: [14, ['#fff', '#b8caff'], 1.5], moth: [10, ['#ff6ea8', '#ffd0e4'], 1.8], knock: [10, ['#ffe27a', '#fff'], 2.4], snap: [14, ['#c98b4d', '#d9e2ff'], 2], webout: [10, ['#ffb46a', '#dfe9ff'], 1.2] }[e.type]; if (k) burst(e.x, e.y - 8, k[0], k[1], k[2]); } };
+} };
 
 </script>
 <script>
@@ -895,7 +1109,7 @@
       const u = min(170,round(left(y))-3), w = max(329,round(right(y))+3)-u;
       box(c,'#10152f',u,y,w,9);
       box(c,'#32325b',u+1,y,w-1,2);
-      if (y+72 < end || end === H) for (const x of [209,248,287]) {
+      if (y+72 < end || end%H === 0) for (const x of [209,248,287]) {
         oval(c,'#10112b',x,y+39,9);
         box(c,'#10112b',x-9,y+39,19,31);
         box(c,'#79496b',x-6,y+38,12,24);
@@ -905,8 +1119,10 @@
     }
     c.restore();
   }
-  function night(c, rnd, top) {
-    gradient(c,0,H,top ? ['#0a0d2b','#10153c','#182050','#222c62'] : ['#222c62','#343c74','#5a4f86','#a2638c']);
+  // part: 0 низ с морем, 1 середина, 2 верх с фонарём.
+  function night(c, rnd, part) {
+    const top = part === 2, low = part === 0;
+    gradient(c,0,H,top ? ['#080a24','#0c1032','#121840','#182050'] : low ? ['#2a3269','#3d4079','#5f5188','#a2638c'] : ['#182050','#1d2658','#222c62','#2a3269']);
     stars(c,rnd,268,236);
     if (top) moon(c,376,79,28,true);
     for (let i = 0; i < 24; i++) {
@@ -916,9 +1132,9 @@
     for (const [x,y,w,h] of [[-65,158,183,46],[305,225,249,57],[-33,286,186,63],[161,325,162,28],[274,320,250,59]]) {
       cloud(c, rnd, x,y,w,h, ['#9686b8','#655b9d','#454886','#373973']);
     }
-    if (top) gradient(c,270,H,['#222c6200','#222c62']);
-    else sea(c,rnd,327,165,false);
-    if (!top) for (const u of [77,136,331,420]) {
+    if (low) sea(c,rnd,327,165,false);
+    else gradient(c,270,H,top ? ['#18205000','#182050'] : ['#2a326900','#2a3269']);
+    if (low) for (const u of [77,136,331,420]) {
       const y = 235 + rnd(92);
       box(c,'#302d63',u-7,y,15,330-y);
       poly(c,'#302d63',[u-13,y,u,y-28,u+13,y]);
@@ -955,8 +1171,8 @@
       box(c,'#292448',184,55,135,3);
       box(c,'#292448',184,65,135,2);
     } else {
-      tower(c,H,H+334);
-      island(c,rnd,118,338,262,14,'#1b1b42',0);
+      tower(c,low ? 2*H : H,low ? 2*H+334 : 2*H);
+      if (low) island(c,rnd,96,338,306,14,'#1b1b42',0);
       for (let j = -1; j <= 1; j++) {
         for (let i = 0; i < 37; i++) {
           const x = 51 + i * 10, y = j*232 + (j ? i : 36-i)*6;
@@ -1101,13 +1317,17 @@
   const PAD = 40;
   function scenery(level, index) {
     const {zone, goal} = level.screens[index], rnd = random(593+index*73);
-    const bg = layer(), fg = layer(W,H+2*PAD), gears = [], upper = index % 2 === 1;
+    const bg = layer(), fg = layer(W,H+2*PAD), gears = [], local = level.screens.slice(0,index).filter(s => s.zone === zone).length;
+    const upper = local !== 1 ? local === 2 : true, mirror = local === 2;
+    // Третий экран зоны: тот же мотив, отражённый, чтобы фон не повторялся.
+    if (mirror && zone !== 'sky') { bg.translate(W,0); bg.scale(-1,1); }
     fg.translate(0,PAD);
     const origin = level.height - (index+1)*H;
     if (zone === 'well') well(bg,rnd,upper);
     if (zone === 'roots') forest(bg,rnd,upper);
     if (zone === 'clock') clockwork(bg,rnd,upper,gears);
-    if (zone === 'sky') night(bg,rnd,!!goal);
+    if (zone === 'sky') night(bg,rnd,goal ? 2 : local ? 1 : 0);
+    if (mirror) for (const g of gears) { g.x = W-g.x; g.speed = -g.speed; }
     wall(fg,rnd,zone,false);
     wall(fg,rnd,zone,true);
     const solids = level.solids.filter(p => p.screen === index);
@@ -1445,7 +1665,7 @@
     // при смене масштаба окна.
     const screen = canvas.getContext('2d'), c = layer(), hero = heroArt();
     const scenes = level.screens.map((_, i) => scenery(level,i));
-    const cam = {y:0,target:0,v:0,falling:false};
+    const cam = {y:0,target:0,v:0,mode:'stand'}, things = window.FitilThings.create(C,level);
     const zoneEnds = scenes.map(({zone}) => {
       const same = scenes.filter(s => s.zone === zone);
       return [min(...same.map(s => s.origin)),max(...same.map(s => s.origin))+H];
@@ -1468,6 +1688,7 @@
       ticks = shake = landing = bounce = flash = particles.length = 0;
       announce(C.screenOf(level,g.player));
       C.snapCamera(cam,g);
+      things.reset();
     }
     function emit(x,y,vx,vy,gravity,life,color,size) {
       if (particles.length < 144) particles.push({x,y,vx,vy,gravity,life,color,size});
@@ -1480,7 +1701,14 @@
     }
     function onEvent(e, g) {
       const {x,y} = e;
+      things.onEvent(e,g);
       switch (e.type) {
+        case 'boom':
+          shake = 14;
+          break;
+        case 'boing': case 'spit': case 'knock':
+          landing = 0; bounce = 10;
+          break;
         case 'screen':
           announce(e.to);
           break;
@@ -1522,6 +1750,7 @@
       if (flash) flash--;
       if (shake) shake--;
       C.stepCamera(cam,g);
+      things.tick(g);
       const p = g.player, wind = g.wind;
       if (wind) for (const m of motes) m.x = (m.x + wind*(48+170*m.v) + W)%W;
       let count = 0;
@@ -1533,7 +1762,7 @@
         if (--a.life > 0) particles[count++] = a;
       }
       particles.length = count;
-      if (!p.stun && p.state !== 'splat' && ticks % (p.charge > 0.6 ? 2 : 8) === 0) {
+      if (!p.stun && p.state !== 'splat' && p.hold !== 'toad' && ticks % (p.charge > 0.6 ? 2 : 8) === 0) {
         const palette = p.charge > 0.45 || g.won ? embers : sparks;
         emit(p.x+6+rnd(5),p.y-7-p.charge*9,rnd(11)/10-0.5,-0.5-rnd(9)/10,0,10+rnd(14),palette[rnd(4)],1);
       }
@@ -1572,7 +1801,7 @@
         const at = (y, paint) => { c.save(); c.translate(0,y-camY); paint(); c.restore(); };
         const x = won ? level.goal.x+level.goal.w/2 : round(p.x+p.w/2);
         const y = (won ? level.goal.y+level.goal.h : round(p.y+p.h))-camY;
-        const pose = won ? 'win' : p.stun || p.state === 'splat' ? 'splat' : bounce ? 'bounce' : landing ? 'land' : p.state;
+        const pose = won ? 'win' : p.stun || p.state === 'splat' ? 'splat' : p.state === 'ride' ? 'win' : bounce ? 'bounce' : p.state === 'stuck' ? 'fall' : landing && p.grounded && p.state !== 'charge' ? 'land' : p.state;
         c.save();
         if (shake) {
           box(c,ink,0,0,W,H);
@@ -1587,11 +1816,13 @@
         animateAir(c,middle.zone,ticks,g.wind,motes,camY,scenes[0].origin+306-camY);
         for (const i of visible) at(scenes[i].origin,() => animateFront(c,scenes[i],ticks,g.wind));
         if (level.goal.y+level.goal.h+PAD > camY) at(0,() => beacon(c,level.goal,ticks,won,lamps));
+        things.back(c,g,ticks,camY);
         for (const a of particles) {
           const s = a.life < 7 ? 1 : a.size;
           box(c,a.color,a.x,a.y-camY,s,s);
         }
-        hero(c,x,y,ticks,pose,p.facing,max(p.charge,flash/9));
+        if (p.hold !== 'toad' || won) hero(c,x,y,ticks,pose,p.facing,max(p.charge,flash/9));
+        things.front(c,g,ticks,camY);
         c.restore();
         if (won) results(c,g,ticks);
         else if (ui.mode === 'pause') pauseScreen(c,ticks,ui.muted);
@@ -1610,7 +1841,7 @@
 (function () {
   const C = FitilCore, level = C.buildLevel(FITIL_SCREENS), canvas = document.getElementById('game');
   const render = FitilRender.create(canvas, level, C);
-  const SAVE = 'fitil-save-v1', keys = {};
+  const SAVE = 'fitil-save-v2', keys = {};
   let game = C.createGame(level), mode = 'title', muted = false, hasSave = false, last = 0, acc = 0, needRelease = false;
 
   const store = { get() { try { return JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return null; } },
@@ -1618,13 +1849,15 @@
   function save() {
     const p = game.player;
     if (game.won) return store.set(null);
-    if (p.grounded && p.ground) store.set({ x: p.x, id: p.ground.id, frames: game.frames, jumps: game.jumps, falls: game.falls, best: game.best });
+    if (p.grounded && p.ground && p.ground.id >= 0) store.set({ x: p.x, id: p.ground.id, open: game.things.filter(t => t.done).map(t => t.id), frames: game.frames, jumps: game.jumps, falls: game.falls, best: game.best });
   }
   function load() {
     const s = store.get(), r = s && level.solids[s.id];
     if (!r || !Number.isFinite(s.x)) return false;
     Object.assign(game, { frames: s.frames | 0, time: (s.frames | 0) / 60, jumps: s.jumps | 0, falls: s.falls | 0, best: +s.best || 0 });
-    Object.assign(game.player, { x: s.x, y: r.y - 20, ground: r }); return true;
+    Object.assign(game.player, { x: s.x, y: r.y - 20, ground: r });
+    if (Array.isArray(s.open)) for (const id of s.open) { const t = game.things[id]; if (t && t.type === 'rope') { t.done = true; t.open = 999; } }
+    return true;
   }
   hasSave = load();
 
@@ -1638,9 +1871,16 @@
   }
   const sfx = { jump: e => tone(180 + e.power * 120, 420 + e.power * 260, 0.16, 'square', 0.05), land: () => tone(130, 70, 0.08, 'triangle', 0.16),
     bounce: () => tone(320, 160, 0.07, 'square', 0.04), bonk: () => tone(150, 90, 0.08, 'square', 0.05), splat: () => tone(160, 38, 0.38, 'sawtooth', 0.09),
+    gulp: () => tone(260, 70, 0.2, 'sine', 0.2), spit: () => { tone(90, 520, 0.14, 'sawtooth', 0.07); tone(700, 300, 0.1, 'square', 0.03, 0.05); },
+    boing: e => { tone(140, 420 + e.power * 300, 0.2, 'triangle', 0.18); tone(420, 260, 0.16, 'sine', 0.08, 0.12); },
+    web: () => tone(900, 300, 0.12, 'triangle', 0.06), webout: () => tone(500, 120, 0.15, 'sawtooth', 0.03), ignite: () => tone(1200, 300, 0.25, 'sawtooth', 0.025),
+    snap: () => { tone(200, 60, 0.12, 'square', 0.08); tone(90, 45, 0.3, 'triangle', 0.2, 0.22); }, moth: () => { tone(620, 980, 0.07, 'sine', 0.1); tone(980, 620, 0.09, 'sine', 0.1, 0.08); },
+    cuckoo: () => { tone(784, 780, 0.16, 'sine', 0.09); tone(622, 618, 0.24, 'sine', 0.09, 0.2); }, knock: () => tone(300, 90, 0.12, 'square', 0.09),
+    fuse: () => { for (let i = 0; i < 8; i++) tone(1500 + i * 130, 900, 0.05, 'square', 0.018, i * 0.21); }, launch: () => tone(180, 1500, 0.95, 'sawtooth', 0.045),
+    boom: () => { tone(140, 32, 0.6, 'sawtooth', 0.15); [1046, 1318, 1568].forEach((f, i) => tone(f, f * 0.7, 0.3, 'triangle', 0.05, 0.08 + i * 0.07)); }, puff: () => tone(520, 180, 0.16, 'sine', 0.08),
     win: () => [392, 494, 587, 784, 988].forEach((f, i) => tone(f, f, 0.5, 'triangle', 0.1, i * 0.13)) };
 
-  function flush() { for (const e of game.events) { sfx[e.type] && sfx[e.type](e); render.onEvent(e, game); if (e.type === 'land' || e.type === 'splat' || e.type === 'win') save(); } game.events.length = 0; }
+  function flush() { for (const e of game.events) { if (sfx[e.type] && (e.y == null || Math.abs(e.y - game.player.y) < 330)) sfx[e.type](e); render.onEvent(e, game); if (e.type === 'land' || e.type === 'splat' || e.type === 'win') save(); } game.events.length = 0; }
   function reset() { store.set(null); hasSave = false; game = C.createGame(level); render.reset(game); mode = 'play'; needRelease = true; }
 
   const map = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', ArrowUp: 'jump', KeyW: 'jump' };
