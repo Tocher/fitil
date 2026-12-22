@@ -318,47 +318,1387 @@
 
 </script>
 <script>
-// Временная графика объектов, пока готовится things.js. Интерфейс тот же.
-window.FitilThings = { create(C, level) {
-  const ink = '#0a0c20', S = Math.sin, R = Math.round;
-  function kit(c) {
-    const b = (s, x, y, w, h) => { c.fillStyle = s; c.fillRect(R(x), R(y), R(w), R(h)); };
-    const o = (s, x, y, rx, ry) => { for (let i = -ry; i <= ry; i++) { const w = Math.floor(rx * Math.sqrt(1 - i * i / ((ry + 0.3) ** 2))); b(s, x - w, R(y) + i, 2 * w + 1, 1); } };
-    const l = (s, x, y, u, v, z) => { const n = Math.max(1, Math.abs(R(u - x)), Math.abs(R(v - y))); for (let i = 0; i <= n; i++) b(s, x + (u - x) * i / n, y + (v - y) * i / n, z, z); };
-    const eye = (x, y, dx, dy) => { o(ink, x, y, 4, 4); o('#fff', x, y, 3, 3); b(ink, x - 1 + dx, y - 1 + dy, 2, 3); };
-    const plank = (k, y, a, d) => { b(ink, k.x - 1, y - 1, k.w + 2, 12); b(d, k.x, y, k.w, 10); b(a, k.x, y, k.w, 2); };
-    return { b, o, l, eye, plank };
+// «Фитиль». Рисунки механизмов и обитателей башни в масштабе 1:1.
+(function () {
+  'use strict';
+  const { abs, sin, cos, floor, round, min, max, PI } = Math, TAU = 2 * PI;
+  const ink = '#0a0c20', white = '#fffdeb', cream = '#fff2ca', gold = '#ffcb68',
+    ice = '#83eaff', rose = '#ff5272', mint = '#99ffcf', fire = '#ff7138';
+  const well = ['#111930','#253854','#416184','#709fb1','#8de4e4','#cefffa'];
+  const roots = ['#201529','#542c32','#934733','#c7773e','#ffad54','#ffe097'];
+  const brass = ['#241427','#532735','#9c5030','#dc8032','#ffc654','#fff09a'];
+  const sky = ['#12152e','#37315c','#646895','#969ac4','#bdceef','#ecf6ff'];
+  const wood = ['#201532','#562439','#9d3e42','#d55d47','#ff9d67','#ffe3aa'];
+  const clamp = (x, a = 0, b = 1) => max(a, min(x, b));
+  const frames = (n, paint) => Array.from({length:n}, (_, i) => paint(i));
+
+  function layer(w, h, paint) {
+    const img = document.createElement('canvas');
+    img.width = w;
+    img.height = h;
+    const c = img.getContext('2d');
+    c.imageSmoothingEnabled = false;
+    paint(c);
+    return img;
   }
-  function draw(c, t, f, cy) {
-    const { b, o, l, eye, plank } = kit(c), y = t.y - cy, D = t.decks, Y = D && D.map(k => R(k.y - cy));
-    switch (t.type) {
-      case 'toad': { const m = t.x + 22, d = t.look * 5, q = t.hold ? 4 : t.cool > 40 ? -4 : 0;
-        o(ink, m, y + 15, 22 + q, 12); o('#2f7d4b', m, y + 15, 21 + q, 11); o('#64b85c', m, y + 11, 17 + q, 6); if (t.hold) { o('#ffb054', m, y + 17, 12, 6); o('#ffe9a0', m, y + 17, 6, 3); }
-        eye(m + d - 8, y + 2, t.look, t.look ? 0 : -1); eye(m + d + 8, y + 2, t.look, t.look ? 0 : -1); b(ink, m + d - 9, y + 15, 18, 2); b('#ff7d86', m + d - 6 + t.look * 5, y + 15, 12, 2); break; }
-      case 'buckets': { const top = y - 150; for (let i = 0; i < 2; i++) { const x = D[i].x + 23; l('#8a93ad', x, top, x, Y[i] - 14, 1); l('#8a93ad', x, Y[i] - 14, D[i].x + 2, Y[i], 1); l('#8a93ad', x, Y[i] - 14, D[i].x + 43, Y[i], 1);
-        b(ink, D[i].x - 1, Y[i] - 1, 48, 25); b('#8d4f37', D[i].x, Y[i], 46, 23); b('#ffc77c', D[i].x, Y[i], 46, 2); b('#5b3230', D[i].x, Y[i] + 8, 46, 3); b('#5b3230', D[i].x, Y[i] + 17, 46, 2); }
-        l('#8a93ad', D[0].x + 23, top, D[1].x + 23, top, 2); break; }
-      case 'rope': { const g = t.gate, gy = g.y - cy; if (!t.done) { l('#c98b4d', t.x, y, t.x, y + t.len, 2); o('#ffd08a', t.x, y + t.len, 4, 4); if (f % 50 < 12) b('#fff', t.x - 1, y + t.len - 6, 3, 3);
-          if (t.burn) { const v = y + t.len * (1 - t.burn / 60); o('#ff7a2e', t.x, v, 6, 7); o('#ffe27a', t.x, v, 3, 4); } }
-        const s = Math.min(g.w, t.open * 4); if (!t.done || s < g.w) { b(ink, g.x + s, gy, g.w - s, 14); for (let x = g.x + s; x < g.x + g.w; x += 10) b('#8d97b5', x, gy, 4, 14); b('#d9e2ff', g.x + s, gy, g.w - s, 2); if (!s) { b(ink, g.x + 32, gy + 3, 16, 13); b('#ffc654', g.x + 33, gy + 4, 14, 11); b(ink, g.x + 39, gy + 7, 2, 5); } } break; }
-      case 'shroom': { const q = R(t.squash / 22 * 7), m = t.x + t.w / 2; b(ink, m - 9, y + 8, 18, 28); b('#f4dcc0', m - 8, y + 8, 16, 27); o(ink, m, y + 9 + q, 26, 9); o('#e8486b', m, y + 9 + q, 25, 8); b('#ff9fb0', t.x + 4, y + q, t.w - 8, 2); for (const x of [-14, 0, 14]) o('#ffe7ea', m + x, y + 7 + q, 3, 2); b(ink, m - 5, y + 20, 2, 4); b(ink, m + 4, y + 20, 2, 4); b(ink, m - 1, y + 27, 3, q ? 4 : 1); break; }
-      case 'web': { if (t.gone > 40) break; const m = t.x + t.w / 2, n = y + t.h / 2, s = t.burn ? '#ffb46a' : '#dfe9ff', k = 1 - t.burn / 160; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, e = a + Math.PI / 4; l(s, m, n, m + Math.cos(a) * 26 * k, n + S(a) * 24 * k, 1); for (const r of [10, 18, 24]) l(s, m + Math.cos(a) * r * k, n + S(a) * r * k, m + Math.cos(e) * r * k, n + S(e) * r * k, 1); }
-        o(ink, t.x + t.w, y + 4, 5, 4); eye(t.x + t.w, y + 3, -1, 0); break; }
-      case 'moth': { const w = f % 8 < 4 ? 9 : 5, rush = t.mode === 'rush'; for (const d of [-1, 1]) { o(ink, t.x + d * 8, y - 2, w, 6); o(rush ? '#ff8fc0' : '#c8a2ff', t.x + d * 8, y - 2, w - 1, 5); } o(ink, t.x, y, 6, 8); o('#ffe3b0', t.x, y, 5, 7); if (t.daze) { b(ink, t.x - 4, y - 3, 3, 1); b(ink, t.x + 2, y - 3, 3, 1); b('#ffe27a', t.x + S(f / 6) * 12, y - 14, 3, 3); } else { b(rush ? '#ff2e6e' : ink, t.x - 4, y - 4, 3, 4); b(rush ? '#ff2e6e' : ink, t.x + 2, y - 4, 3, 4); } break; }
-      case 'gear': { const x = t.cx, n = t.cy - cy; for (let i = 0; i < 48; i++) { const a = i * Math.PI / 24 + t.angle; o(i % 4 < 2 ? '#c4823a' : '#7c4a2c', x + Math.cos(a) * (t.r - 14), n + S(a) * (t.r - 14), 5, 5); } for (let i = 0; i < t.n; i++) { l('#9a6233', x, n, D[i].x + D[i].w / 2, Y[i] + 4, 3); } o(ink, x, n, 10, 10); o('#ffc654', x, n, 8, 8); D.forEach((k, i) => plank(k, Y[i], '#fff0a0', '#dc8032')); break; }
-      case 'pendulum': l('#b98a4a', t.cx, t.cy - cy, D[0].x + D[0].w / 2, Y[0], 3); o(ink, t.cx, t.cy - cy, 7, 7); o('#ffc654', t.cx, t.cy - cy, 5, 5); o(ink, D[0].x + 28, Y[0] + 10, 24, 14); o('#b8692f', D[0].x + 28, Y[0] + 10, 22, 12); plank(D[0], Y[0], '#fff0a0', '#dc8032'); break;
-      case 'cuckoo': { const s = t.side, j = t.warn ? S(f) * 2 : 0, e = t.reach * t.ext, x = t.x + s * e; b(ink, t.x - 5 + j, y - 28, 10, 30); b(t.warn ? '#ff7040' : '#8a4a30', t.x - 4 + j, y - 27, 8, 28); if (t.ext > 0) { for (let i = 0; i < e - 10; i += 4) b(i % 8 ? '#dfe5f5' : '#8f98b5', t.x + s * i, y - 13, 3, 6); o(ink, x - s * 11, y - 11, 13, 11); o('#4fb4e8', x - s * 11, y - 11, 12, 10); eye(x - s * 8, y - 15, s, 0); b('#ffb52e', s > 0 ? x : x - 8, y - 12, 8, 5); } break; }
-      case 'rocket': { if (t.gone) break; const j = t.fuse ? S(f * 2) * (1 + (105 - t.fuse) / 40) : 0, x = t.x + j; b('#b98a4a', x + 9, y + 26, 3, 14); b(ink, x, y + 6, 20, 24); b('#e8453c', x + 1, y + 7, 18, 22); b('#fff2ca', x + 1, y + 21, 18, 3); for (let i = 0; i < 9; i++) b('#ffcb68', x + 10 - i, y - 2 + i, 2 * i + 1, 1); eye(x + 6, y + 14, 0, t.fuse ? -1 : 0); eye(x + 14, y + 14, 0, t.fuse ? -1 : 0); if (t.fuse && f % 6 < 4) o('#ffe27a', x + 10, y + 36, 4, 4); if (t.fly) for (let i = 0; i < 8; i++) o(i % 2 ? '#ffe27a' : '#ff7a2e', x + 10 + S(f + i * 2) * 4, y + 36 + i * 6, 6 - i / 2 | 0, 4); break; }
-      case 'cloud': { if (t.gone > 30) break; const k = D[0], q = t.wear / 62, m = k.x + k.w / 2, w = t.gone ? 14 : 30 - q * 12; o('#8ea4e6', m, y + 9, w | 0, 8); o('#eef4ff', m - 12 * (1 - q), y + 7, 13, 7); o('#eef4ff', m + 12 * (1 - q), y + 7, 13, 7); b('#fff', k.x + 3, y, k.w - 6, 2); b(ink, m - 7, y + 7, 4, t.wear ? 4 : 1); b(ink, m + 4, y + 7, 4, t.wear ? 4 : 1); if (t.wear > 20) b('#58c8ff', m + 16, y + 6 + f % 20 / 2, 2, 4); break; }
-      case 'vane': { const k = D[0], n = Y[0] + 14; b(ink, t.x - 3, n - 26, 6, 60); b('#7f86b8', t.x - 2, n - 25, 4, 58); l('#b0b8dc', t.x, n, k.x + k.w / 2, n - 4, 3); const d = Math.sign(t.side) || 1; o(ink, t.x + d * 2, n - 28, 13, 6); o('#8fd3e8', t.x + d * 2, n - 28, 11, 4); b('#8fd3e8', t.x - d * 14 - 2, n - 33, 5, 11); plank(k, Y[0], '#ffe3aa', '#d55d47'); break; }
+  function blit(c, img, x, y) {
+    c.drawImage(img, round(x), round(y));
+  }
+  function box(c, color, x, y, w = 1, h = 1) {
+    c.fillStyle = color;
+    c.fillRect(round(x), round(y), round(w), round(h));
+  }
+  function line(c, color, x, y, u, v, size = 1) {
+    const n = max(1, abs(round(u - x)), abs(round(v - y)));
+    for (let i = 0; i <= n; i++) box(c, color, x + (u-x)*i/n, y + (v-y)*i/n, size, size);
+  }
+  function oval(c, color, x, y, rx, ry = rx) {
+    ry = max(1, round(ry));
+    for (let j = -ry; j <= ry; j++) {
+      const w = floor(rx * Math.sqrt(1 - (j / (ry + 0.3)) ** 2));
+      box(c, color, x-w, y+j, 2*w+1);
     }
   }
-  const bits = [], burst = (x, y, n, cs, v) => { for (let i = 0; i < n && bits.length < 160; i++) { const a = i * 2.4, s = v * (0.4 + (i * 7 % 10) / 12); bits.push({ x, y, vx: Math.cos(a) * s, vy: S(a) * s, n: 40 + i % 20, c: cs[i % cs.length] }); } };
-  return { back(c, g, f, cy) { for (const t of g.things) if (t.type === 'gear' || t.type === 'pendulum' || t.type === 'buckets' || Math.abs(t.y - cy - 180) < 420) draw(c, t, f, cy); },
-    front(c, g, f, cy) { for (const p of bits) { c.fillStyle = p.c; c.fillRect(R(p.x), R(p.y - cy), p.n < 14 ? 1 : 3, p.n < 14 ? 1 : 3); } },
-    tick() { for (let i = bits.length; i--;) { const p = bits[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.05; if (--p.n < 0) bits.splice(i, 1); } }, reset() { bits.length = 0; },
-    onEvent(e) { const k = { boom: [70, ['#ff5a7a', '#ffe27a', '#7ae8ff', '#b28aff'], 4], spit: [12, ['#8fe07a', '#d8ffc0'], 2], boing: [10, ['#ff9fb0', '#fff'], 2], puff: [14, ['#fff', '#b8caff'], 1.5], moth: [10, ['#ff6ea8', '#ffd0e4'], 1.8], knock: [10, ['#ffe27a', '#fff'], 2.4], snap: [14, ['#c98b4d', '#d9e2ff'], 2], webout: [10, ['#ffb46a', '#dfe9ff'], 1.2] }[e.type]; if (k) burst(e.x, e.y - 8, k[0], k[1], k[2]); } };
-} };
+  function poly(c, color, pts) {
+    const ys = pts.filter((_, i) => i % 2);
+    for (let y = Math.ceil(min(...ys)); y < max(...ys); y++) {
+      let a = Infinity, b = -Infinity;
+      for (let i = 0, j = pts.length-2; i < pts.length; j = i, i += 2) {
+        if ((pts[i+1] > y) === (pts[j+1] > y)) continue;
+        const x = pts[i] + (pts[j]-pts[i]) * (y-pts[i+1]) / (pts[j+1]-pts[i+1]);
+        a = min(x,a);
+        b = max(x,b);
+      }
+      if (b > a) box(c,color,round(a),y,round(b)-round(a));
+    }
+  }
+  function glow(r, color) {
+    return layer(2*r, 2*r, c => {
+      const g = c.createRadialGradient(r,r,0,r,r,r);
+      g.addColorStop(0, color+'be');
+      g.addColorStop(0.45, color+'47');
+      g.addColorStop(1, color+'00');
+      box(c,g,0,0,r*2,r*2);
+    });
+  }
+  function star(c, x, y, color, r = 2) {
+    box(c,color,x-r,y,2*r+1);
+    box(c,color,x,y-r,1,2*r+1);
+    box(c,white,x,y);
+  }
+  function heart(c, x, y, color) {
+    box(c,color,x-2,y-2,2);
+    box(c,color,x+1,y-2,2);
+    box(c,color,x-2,y-1,5,2);
+    box(c,color,x-1,y+1,3);
+    box(c,color,x,y+2);
+    box(c,'#ffd7bc',x-1,y-1);
+  }
+  function drop(c, x, y) {
+    oval(c,well[0],x,y,2,3);
+    box(c,well[0],x,y-4);
+    oval(c,ice,x,y,1,2);
+    box(c,white,x,y-1);
+  }
+  function bolt(c, x, y, r = 3, m = brass) {
+    oval(c,ink,x,y,r);
+    oval(c,m[2],x,y,r-1);
+    box(c,m[4],x-r+2,y-r+2,2*r-3,r-1);
+    box(c,m[5],x-r+2,y-r+2,r-1);
+  }
+  function flame(c, x, y, phase) {
+    const lean = [0,2,1,-2][phase];
+    poly(c,'#e13436',[x-4,y,x+lean,y-10,x+4,y]);
+    oval(c,fire,x,y,3);
+    line(c,gold,x+lean-1,y-6,x-1,y,3);
+    oval(c,white,x,y,1,2);
+  }
+
+  // Жаба. Начало координат внизу, посередине между лапками.
+  function toadArt(look, pose, front) {
+    const up = !look, blink = pose === 'blink', gulp = pose === 'gulp',
+      full = pose === 'full' || pose === 'puff', spit = pose === 'spit';
+    const lift = spit ? 6 : gulp ? -3 : full ? -2 : pose === 'breathe' ? -1 : 0;
+    const moss = '#13504b', leaf = '#34aa5e', lime = '#8fdb48', lit = '#e0ff7a';
+    const lip = '#ffa060', mouth = '#4d193a';
+    return layer(64,40,c => {
+      c.translate(32,40);
+      if (look < 0) c.scale(-1,1);
+      if (!front) {
+        for (const d of [-1,1]) {
+          oval(c,ink,d*15,-7,7,6);
+          oval(c,moss,d*15,-7,6,5);
+          oval(c,leaf,d*16,-9,4,3);
+          box(c,lime,d*16-1,-11,3);
+          for (let i=0; i<3; i++) {
+            const x = d*(12+i*4);
+            oval(c,ink,x,-2,3,2);
+            box(c,lime,x-1,-3,3,2);
+          }
+        }
+        const r = spit ? 20 : 17, h = 10-round(lift/2);
+        oval(c,ink,0,-h-1,r+1,h);
+        oval(c,moss,0,-h-1,r,h-1);
+        oval(c,leaf,0,-h-3,r-1,h-3);
+        oval(c,'#eed76c',up ? 0 : 2,-6,11,4);
+        box(c,cream,-4,-5,9);
+        for (const d of [-1,1]) {
+          oval(c,ink,d*9,-3,4,2);
+          box(c,leaf,d*9-3,-5,7,3);
+          for (let j=-2; j<=2; j+=2) box(c,lit,d*9+j,-3,1,2);
+        }
+      }
+      c.translate(up ? 0 : 3,lift);
+      if (!front) {
+        const nose = up ? 0 : 3;
+        oval(c,ink,nose,-14,17,spit ? 6 : 8);
+        oval(c,lime,nose,-14,16,spit ? 5 : 7);
+        oval(c,leaf,nose,-12,16,spit ? 3 : 5);
+        if (full) {
+          for (const d of [-1,1]) {
+            const x = d*13, r = pose === 'puff' ? 11 : 10;
+            oval(c,ink,x,-11,r+1,r);
+            oval(c,leaf,x,-11,r,r-1);
+            oval(c,lime,x,-12,r-1,r-3);
+            oval(c,'#ffd657',x,-11,r-3,r-4);
+            oval(c,'#ff9945',x,-10,r-5,r-6);
+            box(c,lit,x-5,-16,4,2);
+            box(c,cream,x-6,-14,2);
+            if (d > 0) flame(c,x,-9,pose === 'puff' ? 1 : 3);
+          }
+        } else {
+          for (const d of [-1,1]) {
+            box(c,moss,nose+d*13-1,-14,2,2);
+            box(c,moss,nose+d*10,-13,2);
+            box(c,'#ff9974',nose+d*11-2,-11,4,2);
+          }
+        }
+        for (const d of [-1,1]) {
+          const x = d*8+(up ? 0 : 2), y = -20+(up ? 0 : d);
+          oval(c,ink,x,y,7,6);
+          oval(c,lime,x,y,6,5);
+          box(c,lit,x-3,y-5,5);
+          if (blink || spit) {
+            line(c,ink,x-4,y-1,x,y+1);
+            line(c,ink,x+4,y-1,x,y+1);
+          } else {
+            oval(c,ink,x,y,5);
+            oval(c,white,x,y,4);
+            const px = x+(up ? 0 : 2), py = y-(up ? 2 : 1);
+            oval(c,ink,px,py,2,up ? 2 : 3);
+            box(c,white,px-1,py-1);
+          }
+        }
+        for (const x of [-2,1]) box(c,moss,nose+x+(up ? 0 : 2),-15,2);
+      } else if (spit) {
+        if (up) {
+          box(c,ink,-5,-25,11,13);
+          box(c,lime,-4,-25,9,13);
+          box(c,lit,-3,-21,2,7);
+          oval(c,leaf,0,-12,4,2);
+          oval(c,ink,0,-25,7,4);
+          oval(c,lip,0,-25,6,3);
+          oval(c,mouth,0,-25,4,2);
+        } else {
+          line(c,ink,6,-15,17,-21,9);
+          line(c,lime,7,-14,18,-20,7);
+          oval(c,lime,8,-11,5,4);
+          line(c,lit,10,-13,16,-17,2);
+          oval(c,ink,21,-17,5,6);
+          oval(c,lip,21,-17,4,5);
+          oval(c,mouth,22,-18,2,3);
+        }
+      } else if (gulp) {
+        oval(c,ink,0,-10,15,7);
+        oval(c,mouth,0,-10,14,6);
+        oval(c,rose,0,-7,10,3);
+        box(c,'#ffac99',-5,-9,7);
+      } else if (full) {
+        oval(c,ink,up ? 0 : 3,-11,4,2);
+        box(c,lip,up ? -2 : 1,-10,5);
+      } else {
+        const x = up ? 0 : 3;
+        oval(c,ink,x,-10,12,3);
+        oval(c,mouth,x,-10,10,2);
+        oval(c,rose,x,-9,6,1);
+        box(c,leaf,x-10,-13,21,3);
+        line(c,ink,x-11,-11,x+10,-11);
+        line(c,ink,x+10,-11,x+13,-14,2);
+        if (up) line(c,ink,-12,-11,-14,-13,2);
+        else box(c,cream,x-8,-10,2,2);
+      }
+    });
+  }
+  function toads() {
+    return frames(3,i => {
+      const art = {};
+      for (const pose of ['idle','breathe','blink','gulp','full','puff','spit'])
+        art[pose] = [toadArt(i-1,pose,false),toadArt(i-1,pose,true)];
+      return art;
+    });
+  }
+
+  // У ведра и у люлек только нижняя часть перекрывает край площадки.
+  function bucketArt(w) {
+    const m = w/2;
+    const handle = layer(w,24,c => {
+      for (const x of [3,w-5]) {
+        line(c,ink,x-1,22,m-2,3,4);
+        line(c,well[3],x,22,m-1,3,2);
+        line(c,well[5],x,22,m-1,3);
+      }
+      bolt(c,m,4,4);
+      box(c,well[0],0,21,w,3);
+      box(c,well[5],0,21,w);
+      box(c,'#27bccc',1,22,w-2);
+      for (let x=4; x<w-5; x+=9) box(c,white,x,22,4);
+    });
+    const pail = layer(w,23,c => {
+      for (let y=0; y<22; y++) {
+        const l = 2+floor(y/5);
+        box(c,ink,l,y,w-2*l);
+        for (let x=l+1; x<w-l-1; x++) {
+          const a = (x-m)/(m-l), j = floor((a+1)*25)%7;
+          box(c,roots[j===0 ? 1 : j===1 ? 4 : a>0.5 || y>18 ? 2 : 3],x,y);
+        }
+      }
+      for (const y of [0,13]) {
+        const l = y ? 4 : 0;
+        box(c,ink,l,y,w-2*l,6);
+        box(c,well[2],l+1,y+1,w-2*l-2,4);
+        box(c,well[4],l+1,y+1,w-2*l-2);
+        box(c,well[3],l+6,y+2,10,2);
+        for (let x=l+5; x<w-l-2; x+=9) box(c,well[5],x,y+2,2,2);
+      }
+      for (const x of [4,w-5]) bolt(c,x,2);
+      box(c,ink,6,21,w-12,2);
+      box(c,roots[4],8,20,w-16);
+    });
+    return {handle,pail};
+  }
+  function pulleyArt() {
+    return layer(23,23,c => {
+      for (const [r,i] of [[11,0],[10,3],[9,4],[8,2],[6,0],[5,1]]) oval(c,brass[i],11,11,r);
+      for (let i=0; i<6; i++) line(c,brass[3],10,10,10+6*cos(i*PI/3),10+6*sin(i*PI/3),2);
+      bolt(c,11,11,4,well);
+    });
+  }
+  function chainArt() {
+    return layer(5,10,c => {
+      box(c,ink,0,1,5,7);
+      box(c,well[3],1,2,3,5);
+      box(c,well[5],1,2,1,3);
+      box(c,well[1],2,3,1,3);
+      box(c,ink,1,6,3,4);
+      box(c,well[4],2,6,1,4);
+      box(c,well[4],2,0,1,2);
+    });
+  }
+
+  function ropeArt(len) {
+    return layer(7,len,c => {
+      box(c,ink,0,0,7,len);
+      box(c,roots[1],1,0,5,len);
+      for (let y=-4; y<len; y+=6) {
+        line(c,roots[3],1,y+3,4,y,2);
+        line(c,roots[5],1,y+3,3,y+1);
+        box(c,roots[0],4,y+3,2);
+      }
+    });
+  }
+  function gateArt(w,h) {
+    return layer(w,h+7,c => {
+      box(c,'#0a0c20aa',0,1,w,h-1);
+      for (let x=1; x<w-4; x+=8) {
+        box(c,ink,x,1,5,h-2);
+        box(c,well[2],x+1,2,3,h-4);
+        box(c,well[4],x+1,2,1,h-4);
+        box(c,well[3],x+2,4,1,3);
+      }
+      for (const y of [0,h-4]) {
+        box(c,ink,0,y,w,4);
+        box(c,well[2],1,y+1,w-2,2);
+        box(c,well[y ? 3 : 4],0,y,w,2);
+        box(c,well[y ? 4 : 5],0,y,w);
+        for (let i=3; i<w-3; i+=10) box(c,well[1],i,y+2,2);
+      }
+      const x = floor(w/2), y = max(9,floor(h/2));
+      oval(c,ink,x,y-2,6,5);
+      oval(c,cream,x,y-2,5,4);
+      oval(c,well[1],x,y-2,3,3);
+      box(c,ink,x-8,y-1,17,12);
+      box(c,brass[2],x-7,y,15,10);
+      box(c,brass[4],x-7,y,15,8);
+      box(c,brass[5],x-7,y,15,2);
+      oval(c,ink,x,y+3,2);
+      box(c,ink,x-1,y+4,3,3);
+    });
+  }
+  function weightArt() {
+    return layer(19,22,c => {
+      oval(c,ink,9,4,4);
+      oval(c,well[3],9,4,3);
+      oval(c,ink,9,4,1);
+      poly(c,ink,[4,6,15,6,19,21,0,21]);
+      poly(c,well[2],[5,7,14,7,17,19,2,19]);
+      line(c,well[4],5,8,3,16,2);
+      box(c,well[1],12,9,2,9);
+      box(c,ink,0,18,19,4);
+      box(c,well[3],1,18,17,2);
+      line(c,gold,6,11,9,14,2);
+      line(c,gold,9,14,12,11,2);
+    });
+  }
+
+  // Корни. Верх гриба остаётся на месте, сжимается вся подушка под ним.
+  function shroomArt(w, stage) {
+    const h = 37-stage*4, cap = 12-stage, rx = floor(w/2), r = 9+stage;
+    return layer(w+12,48,c => {
+      c.translate(rx+6,0);
+      oval(c,ink,0,h-2,r+4,3);
+      oval(c,roots[2],0,h-2,r+3,2);
+      oval(c,'#f59660',0,h-3,r+1,2);
+      oval(c,cream,-1,h-4,r-2,2);
+      for (const d of [-1,1]) {
+        line(c,'#386348',d*(r-1),h-3,d*(r+6),h-6,3);
+        line(c,'#92dc69',d*(r-1),h-3,d*(r+6),h-6);
+      }
+      oval(c,ink,0,(cap+h)/2,r+1,(h-cap)/2+1);
+      oval(c,'#f59660',0,(cap+h)/2,r,(h-cap)/2);
+      oval(c,cream,-1,(cap+h)/2-1,r-2,(h-cap)/2-1);
+      const y = floor((cap+h)/2)+1;
+      for (const d of [-1,1]) {
+        if (stage>1) {
+          oval(c,ink,5*d,y-1,2,3);
+          box(c,white,5*d-1,y-2,2);
+        } else {
+          box(c,ink,d*5-1,y-2,2,4);
+          box(c,white,d*5-1,y-2);
+        }
+        box(c,'#f68774',d*6-1,y+2,3);
+      }
+      if (stage>0) oval(c,ink,0,y+1,2,stage>1 ? 2 : 1);
+      else {
+        box(c,ink,-2,y+1,5);
+        for (const d of [-1,1]) box(c,ink,2*d,y);
+      }
+      const edge = rx+1+max(0,stage);
+      oval(c,ink,0,cap-1,edge,4);
+      oval(c,'#9b3655',0,cap-1,edge-1,3);
+      for (let x=4-edge; x<edge-2; x+=5) line(c,'#ffb56a',x*0.7,cap+1,x,cap-2);
+      for (let i=0; i<cap; i++) {
+        const a = rx-2+round((max(0,stage)+4)*sin(i/cap*PI*0.65));
+        box(c,ink,-a,i,2*a);
+        box(c,i<cap-2 ? '#f5445c' : '#bb2757',1-a,i,2*a-2);
+        box(c,'#ff815e',2-a,i,3);
+        box(c,'#af2954',a-5,i,4);
+        if (i===cap-2) box(c,'#ff7450',4-a,i,a*2-10);
+      }
+      for (const d of [-1,1]) {
+        oval(c,cream,d*rx*0.56,cap*0.5,4,2);
+        box(c,'#ffcc7b',d*rx*0.56-2,round(cap*0.5)+2,5);
+      }
+      oval(c,white,-1,cap*0.38,3,2);
+      box(c,'#ff9983',-rx,1,w,2);
+      box(c,cream,-rx,0,w);
+      box(c,white,4-rx,1,7);
+      box(c,cream,12-rx,1,2);
+    });
+  }
+
+  // Доля оставшейся нити измеряется от креплений к центру.
+  function webArt(w,h,step) {
+    return layer(w+6,h+7,c => {
+      const x = round(w/2)+3, y = round(h/2)+3, hole = 1-step/16;
+      const rays = frames(10,i => {
+        const a = PI*(i+0.5)/5, dx = cos(a), dy = sin(a);
+        const r = 1/max(abs(dx)/(w/2),abs(dy)/(h/2));
+        return [dx*r,dy*r];
+      });
+      c.translate(x,y);
+      for (let i=0; i<rays.length; i++) {
+        const [u,v] = rays[i], [a,b] = rays[(i+1)%rays.length];
+        const f = hole*0.86;
+        const endX = u*f, endY = v*f+3*hole;
+        line(c,'#244152',u,v+1,endX,endY+1);
+        line(c,step ? '#b1e3f4' : '#7790a8',u,v,endX,endY);
+        box(c,white,u-1,v-1,2,2);
+        if (!step) continue;
+        for (let j=1; j<=4; j++) {
+          const g = 0.21*j;
+          if (g<f) continue;
+          const mx = (u+a)*g*0.43, my = (v+b)*g*0.43+0.8;
+          const color = j%2 ? '#85aeca' : '#e1faf8';
+          line(c,color,u*g,v*g,mx,my);
+          line(c,color,mx,my,a*g,b*g);
+          if ((i+j)%3===1) box(c,white,u*g,v*g,2,2);
+        }
+      }
+      if (!hole) {
+        oval(c,'#cbf3ff',0,0,3,2);
+        box(c,'#578da9',-1,0,3);
+      }
+    });
+  }
+  function spiderArt(angry) {
+    return layer(23,18,c => {
+      for (const d of [-1,1]) for (let j=0; j<3; j++) {
+        const x = 10+d*5, y = 6+j*3, v = y-(angry ? 4 : 2);
+        line(c,ink,x,y,10+d*8,v,2);
+        line(c,ink,10+d*8,v,10+d*10,y+2,2);
+        line(c,'#bb7bcb',x,y,10+d*8,v);
+        box(c,'#ffae84',10+d*10,y+2,2);
+      }
+      oval(c,ink,11,8,7);
+      oval(c,'#994d94',11,8,6);
+      oval(c,'#302243',11,10,6,4);
+      box(c,'#ae6cb6',7,4,4);
+      for (const d of [-1,1]) {
+        const x = 11+d*3;
+        oval(c,gold,x,8,2,angry ? 3 : 2);
+        box(c,ink,x-(d>0 ? 1 : 0),8,2,2);
+        line(c,ink,x+d*2,5,x-d*2,7);
+        box(c,white,x,7);
+        box(c,cream,11+d*2,12,1,2);
+      }
+    });
+  }
+
+  function mothArt(mode, wing, dx, dy) {
+    const daze = mode==='daze', rush = mode==='rush';
+    return layer(37,30,c => {
+      c.translate(18,16);
+      for (const d of [-1,1]) {
+        const r = [8,6,3,5][wing], y = [-5,-9,-10,0][wing];
+        oval(c,ink,d*(r+1),y,r,5);
+        oval(c,'#a46ace',d*(r+1),y,r-1,4);
+        oval(c,'#f7baff',d*(r+2),y-1,r-2,3);
+        box(c,white,d*(r+3)-1,y-3,3,2);
+        oval(c,ink,d*8,3,r-1,4);
+        oval(c,'#e08dde',d*8,3,r-2,3);
+        box(c,cream,d*9-1,2,2,2);
+        line(c,ink,d*3,-5,d*6,-11,2);
+        line(c,gold,d*3,-5,d*6,-11);
+        oval(c,ink,d*6,-11,2);
+        box(c,cream,d*6-1,-12,2,2);
+      }
+      oval(c,ink,0,2,8,8);
+      oval(c,'#cd633e',0,2,7);
+      box(c,'#692e4a',-4,6,9,2);
+      box(c,gold,-3,8,7);
+      oval(c,ink,0,0,9,7);
+      oval(c,gold,0,0,8,6);
+      oval(c,cream,0,-1,7,5);
+      for (const d of [-1,1]) {
+        const x = 4*d;
+        oval(c,ink,x,-1,4);
+        oval(c,white,x,-1,3);
+        if (rush) heart(c,x,-1,'#ff2954');
+        else if (daze) {
+          line(c,ink,x-1,-2,x+1,0);
+          line(c,ink,x-1,0,x+1,-2);
+        } else {
+          box(c,ink,x+dx-1,-2+dy,3,3);
+          box(c,white,x+dx-1,-2+dy);
+        }
+        box(c,rose,x-1,3,3);
+      }
+      box(c,ink,-1,3,3,rush ? 2 : 1);
+      if (rush) box(c,rose,0,4);
+    });
+  }
+
+  // Часы. Колесо и штанга поворачиваются под неподвижной по наклону площадкой.
+  function wheelArt(radius,n) {
+    const r = round(radius), o = r+5, teeth = n*max(3,round(TAU*r/(20*n)));
+    const rim = round(r*0.86);
+    return layer(2*o,2*o,c => {
+      c.translate(o,o);
+      const point = (a,v) => [v*cos(a),v*sin(a)];
+      for (let j=0; j<teeth; j++) {
+        const a = j*TAU/teeth, b = 1.65/teeth;
+        for (const [k,col] of [[0,ink],[1,brass[2]],[3,brass[3]]]) {
+          const s = b-k/r;
+          poly(c,col,[...point(a-s,rim-3), ...point(a-s*0.81,r-k),
+            ...point(a+s*0.81,r-k), ...point(a+s,rim-3)]);
+        }
+        line(c,brass[4],...point(a-b*0.57,r-2),...point(a+b*0.57,r-2));
+      }
+      for (const [v,col] of [[1,ink],[0,brass[4]],[-2,brass[3]],[-5,brass[2]],
+        [-9,brass[1]],[-10,brass[3]],[-12,ink]]) oval(c,col,0,0,rim+v);
+      c.globalCompositeOperation = 'destination-out';
+      oval(c,ink,0,0,rim-14);
+      c.globalCompositeOperation = 'source-over';
+      for (let j=0; j<n*2; j++) {
+        const a = j*PI/n, s = j%2 ? 3 : 6;
+        for (let i=0; i<3; i++) {
+          const d = (s-i)/rim;
+          poly(c,[ink,brass[2],brass[3]][i],[...point(a-0.42,14),...point(a-d,rim-8),
+            ...point(a+d,rim-8),...point(a+0.42,14)]);
+        }
+        line(c,brass[4],...point(a-0.16,19),...point(a-0.02,rim-12));
+        bolt(c,...point(a,rim-6),j%2 ? 3 : 5);
+        bolt(c,...point(a+PI/(2*n),rim-6),3);
+      }
+      for (const [v,col] of [[21,ink],[19,brass[2]],[17,brass[4]],[15,brass[1]],[12,brass[3]],[9,ink]])
+        oval(c,col,0,0,v);
+      for (let i=0; i<8; i++) box(c,brass[5],...point(i*PI/4,13),2,2);
+    });
+  }
+  function cradleArt(w) {
+    const mid = floor(w/2);
+    return layer(w,38,c => {
+      c.translate(0,20);
+      box(c,ink,mid-3,-14,7,18);
+      box(c,brass[2],mid-2,-14,5,18);
+      box(c,brass[4],mid-1,-14,1,18);
+      for (const x of [3,w-6]) {
+        line(c,ink,x-1,0,mid-2,-15,4);
+        line(c,brass[3],x,0,mid-1,-15,2);
+        line(c,brass[5],x,0,mid-1,-15);
+      }
+      bolt(c,mid,-15,5);
+      poly(c,ink,[0,0,w,0,w-4,12,w-11,16,11,16,4,12]);
+      poly(c,'#146373',[2,1,w-2,1,w-6,11,w-11,14,11,14,6,11]);
+      box(c,'#319c97',6,6,w-12,3);
+      box(c,'#65e2bd',7,6,w-14);
+      box(c,brass[3],11,13,w-22);
+      box(c,ink,0,1,w,5);
+      box(c,brass[3],1,2,w-2,3);
+      box(c,brass[4],0,0,w,3);
+      box(c,white,0,0,w);
+      for (const x of [8,mid,w-9]) bolt(c,x,8,3);
+    });
+  }
+  function shaftArt(len) {
+    return layer(14,len+4,c => {
+      box(c,ink,2,0,10,len+4);
+      box(c,brass[2],3,0,8,len);
+      box(c,brass[4],4,0,3,len);
+      box(c,brass[5],4,0,1,len);
+      box(c,brass[3],9,0,1,len);
+      for (const y of [16,len-29]) {
+        box(c,ink,0,y,14,11);
+        box(c,brass[3],1,y+1,12,8);
+        box(c,brass[5],1,y+1,12,2);
+        box(c,brass[1],1,y+6,12,2);
+      }
+    });
+  }
+  function bobArt(w) {
+    const m = floor(w/2);
+    return layer(w,38,c => {
+      oval(c,ink,m,14,m-2,21);
+      oval(c,brass[2],m,13,m-4,20);
+      oval(c,brass[4],m,12,m-5,18);
+      oval(c,brass[3],m,12,m-8,16);
+      oval(c,brass[1],m,13,m-10,13);
+      for (let j=0; j<11; j++) {
+        const a = PI*j/10;
+        line(c,brass[5],m+(m-7)*cos(a),13+16*sin(a),m+(m-5)*cos(a),13+18*sin(a));
+      }
+      poly(c,gold,[m,7,m+10,16,m,26,m-10,16]);
+      poly(c,'#b3234a',[m,8,m+8,16,m,24,m-8,16]);
+      poly(c,rose,[m,8,m+8,16,m-8,16]);
+      box(c,cream,m-2,12,3,2);
+      box(c,ink,0,0,w,8);
+      box(c,brass[2],1,1,w-2,6);
+      box(c,brass[4],0,0,w,3);
+      box(c,white,0,0,w);
+      for (const x of [5,w-6]) bolt(c,x,5);
+    });
+  }
+  function hatchArt(gap) {
+    return layer(24,38,c => {
+      box(c,ink,1,7,23,31);
+      box(c,brass[2],2,7,21,29);
+      box(c,ink,4,10,20,24);
+      poly(c,ink,[12,0,24,10,0,10]);
+      poly(c,wood[3],[12,2,23,9,1,9]);
+      box(c,brass[4],1,9,23,2);
+      bolt(c,12,6);
+      box(c,brass[4],1,34,23,2);
+      box(c,brass[5],1,34,23);
+      if (gap>1 && gap<18) {
+        oval(c,white,20,20,3);
+        box(c,ink,21,19,2,3);
+        box(c,fire,20,24,4,2);
+      }
+      const w = 18-gap;
+      if (w<1) return;
+      box(c,wood[1],4,11,w,23);
+      for (let i=0; i<w; i+=5) {
+        box(c,wood[2],4+i,12,min(4,w-i),21);
+        box(c,wood[3],4+i,12,1,20);
+      }
+      box(c,brass[4],3+w,11,1,22);
+      for (const y of [14,27]) {
+        box(c,ink,3,y,6,4);
+        box(c,brass[3],3,y+1,5,2);
+      }
+      if (w>8) bolt(c,w,22,3);
+    });
+  }
+  function birdArt(open) {
+    return layer(32,22,c => {
+      for (let i=0; i<3; i++) {
+        line(c,ink,8+i*2,0,13,7,3);
+        line(c,rose,9+i*2,1,14,7,1);
+      }
+      oval(c,ink,13,12,12,9);
+      oval(c,'#e26036',13,12,11,8);
+      oval(c,gold,15,12,9,7);
+      oval(c,cream,16,14,7,5);
+      oval(c,ink,8,14,7,5);
+      oval(c,'#167480',8,14,6,4);
+      line(c,ice,3,13,9,12,2);
+      line(c,mint,4,16,7,15);
+      oval(c,ink,18,8,5);
+      oval(c,white,18,8,4);
+      box(c,ink,19,6,3,5);
+      box(c,ice,20,7);
+      line(c,ink,12,2,21,5,2);
+      box(c,rose,15,13,4,2);
+      poly(c,ink,[22,7,32,12,22,14]);
+      poly(c,brass[4],[23,8,32,12,23,12]);
+      poly(c,ink,[21,12,31,open ? 18 : 13,21,18]);
+      poly(c,fire,[22,13,29,open ? 17 : 13,22,16]);
+      for (const x of [11,17]) box(c,fire,x,20,4,2);
+    });
+  }
+
+  // Небо.
+  function rocketArt(fear) {
+    return layer(24,38,c => {
+      c.translate(12,0);
+      box(c,ink,-10,11,4,27);
+      box(c,roots[3],-9,11,2,27);
+      box(c,roots[5],-9,12,1,24);
+      for (const d of [-1,1]) {
+        poly(c,ink,[d*5,23,d*11,31,d*11,37,d*5,34]);
+        poly(c,rose,[d*6,26,d*10,31,d*10,35,d*6,32]);
+        box(c,cream,d*9,31,1,3);
+      }
+      box(c,ink,-6,32,12,6);
+      box(c,sky[3],-5,34,10,3);
+      box(c,sky[5],-3,34,2,3);
+      box(c,ink,-8,11,16,23);
+      box(c,'#ee3949',-7,11,14,22);
+      box(c,'#aa2444',4,12,3,20);
+      box(c,'#ff815a',-6,13,2,18);
+      for (const y of [15,29]) {
+        poly(c,cream,[-7,y+1,7,y-4,7,y,-7,y+5]);
+        line(c,gold,-7,y+5,6,y);
+      }
+      poly(c,ink,[0,0,11,13,-11,13]);
+      poly(c,rose,[0,1,9,12,-9,12]);
+      poly(c,'#b51c43',[0,1,9,12,4,12]);
+      line(c,cream,-5,9,-2,5,2);
+      box(c,ink,-10,12,20,3);
+      box(c,gold,-9,12,18,2);
+      box(c,cream,-9,12,13);
+      box(c,gold,-7,31,14,2);
+      for (const d of [-1,1]) {
+        const x = d*4, r = fear>0 ? 4 : 3;
+        oval(c,ink,x,20,r,r+1);
+        oval(c,white,x,20,r-1,r);
+        box(c,ink,x-(d>0 ? 1 : 0),fear>1 ? 18 : 19,2,fear>1 ? 2 : 3);
+        if (!fear) line(c,ink,x-2*d,15,x+2*d,17);
+      }
+      if (fear>0) {
+        oval(c,ink,0,26,2,fear+1);
+        box(c,rose,-1,26+fear,3);
+      } else {
+        line(c,ink,-3,26,0,24);
+        line(c,ink,0,24,3,26);
+      }
+    });
+  }
+  function exhaustArt(phase) {
+    return layer(18,30,c => {
+      for (let i=0; i<3; i++) {
+        const w = 7-i*2;
+        poly(c,[rose,gold,white][i],[9-w,0,9+w,0,9+w,7-i,9+sin(phase*3+i)*3,
+          24-i*7+[0,4,-3,1][phase],9-w,8-i]);
+      }
+      box(c,white,8,2,2,12);
+    });
+  }
+  function puffArt(r) {
+    return layer(2*r+1,2*r+1,c => {
+      oval(c,sky[1],r,r,r);
+      oval(c,'#7794d8',r,r,r-1);
+      oval(c,'#c7e9ff',r,r-1,r-1,r-2);
+      oval(c,white,r-1,r-2,r-2,r-3);
+    });
+  }
+  function cloudArt(w, stage) {
+    return layer(w,31,c => {
+      const m = floor(w/2), h = 12-floor(stage/2);
+      const lobes = [[0,11,h+2],[-0.23,9,h-1],[0.23,8,h],[-0.37,7,h-4],[0.37,6,h-4]];
+      for (let i=0; i<4; i++) {
+        for (let j=0; j<lobes.length; j++) {
+          const [k,y,r] = lobes[j], radius = r-max(0,stage+j-5);
+          if (radius<4) continue;
+          oval(c,[sky[1],'#7794d8','#c7e9ff',white][i],
+            m+w*k,y-(i>1 ? i-1 : 0),radius-i,max(1,radius-i));
+        }
+      }
+      for (let j=0; j<5; j++) {
+        const u = round(j*w/5), v = round((j+1)*w/5);
+        const size = max(2,7-abs(j-2)*stage);
+        box(c,'#87bef0',u,1,v-u,size);
+        box(c,'#dbf7ff',u,1,v-u,size-1);
+        box(c,white,u,1,v-u,max(1,size-3));
+      }
+      box(c,white,0,0,w);
+      const y = stage ? 8 : 10;
+      for (const d of [-1,1]) {
+        const x = m+d*6;
+        if (stage===0) {
+          box(c,sky[1],x-2,y,5);
+          box(c,sky[1],x-3,y-1);
+          box(c,sky[1],x+3,y-1);
+        } else if (stage>=5) {
+          line(c,ink,x+2*d,y-2,x-2*d,y);
+          line(c,ink,x+2*d,y+2,x-2*d,y);
+        } else {
+          oval(c,ink,x,y,stage<3 ? 1 : 2,3);
+          box(c,white,x,y-1);
+        }
+        box(c,'#ff96a1',x-1,y+3,4);
+      }
+      oval(c,sky[1],m,y+2,stage>2 ? 2 : 1,stage>2 ? 3 : 1);
+      if (stage>2) box(c,rose,m-1,y+4,3);
+    });
+  }
+  function plankArt(w) {
+    return layer(w,14,c => {
+      box(c,ink,0,0,w,12);
+      box(c,wood[2],1,2,w-2,9);
+      box(c,wood[3],1,2,w-2,5);
+      box(c,wood[4],0,0,w,3);
+      box(c,wood[5],0,0,w);
+      for (let x=2; x<w-5; x+=8) {
+        box(c,wood[1],x,4+x%3,5);
+        box(c,wood[4],x+2,7+x%3,4);
+      }
+      for (const x of [6,w-7]) {
+        box(c,ink,x-3,2,7,11);
+        box(c,brass[3],x-2,2,5,10);
+        box(c,brass[5],x-2,2,2,8);
+        bolt(c,x,7,2);
+      }
+    });
+  }
+  function fishArt() {
+    return layer(43,24,c => {
+      poly(c,ink,[0,2,14,12,0,22]);
+      poly(c,brass[4],[1,5,12,12,1,19]);
+      line(c,brass[2],0,12,8,12,2);
+      poly(c,ink,[15,6,25,0,29,6]);
+      poly(c,wood[4],[17,6,25,2,27,6]);
+      oval(c,ink,25,12,17,8);
+      oval(c,'#188097',25,12,16,7);
+      oval(c,'#59d1ce',26,11,14,5);
+      box(c,well[5],20,6,12,2);
+      box(c,brass[4],20,17,13,2);
+      for (let x=15; x<26; x+=4) {
+        box(c,well[2],x,10,2,4);
+        box(c,well[5],x+1,10,2,2);
+        box(c,well[4],x+2,14,2);
+      }
+      line(c,well[1],36,14,41,13);
+      bolt(c,33,10,4);
+      box(c,ink,33,9,2,3);
+      box(c,white,32,9);
+    });
+  }
+
+  // Один комплект кадров на каждый размер из данных уровня.
+  function sized(make) {
+    const cache = new Map();
+    return (w,h) => {
+      const key = h == null ? w : w+'x'+h;
+      if (!cache.has(key)) cache.set(key,make(w,h));
+      return cache.get(key);
+    };
+  }
+  function create(C, level) {
+    const { W, H, T } = C;
+    const frog = toads(), chain = chainArt(), wheel = pulleyArt(), weight = weightArt();
+    const spiders = [spiderArt(false),spiderArt(true)];
+    const moths = frames(11,i => frames(4,j => mothArt(i===9 ? 'rush' : i===10 ? 'daze' : 'home',
+      j,i%3-1,floor(i/3)-1)));
+    const shutters = [0,2,4,7,18].map(hatchArt), bird = [birdArt(false),birdArt(true)];
+    const rockets = frames(3,rocketArt), exhaust = frames(4,exhaustArt);
+    const fish = fishArt(), puffs = [4,6,9,12].map(puffArt);
+    const warm = glow(24,'#ff852b'), flash = glow(64,'#ffcd68'), cool = glow(24,'#b171ff');
+    const bucket = sized(bucketArt), cord = sized(ropeArt), gate = sized(gateArt);
+    const shroom = sized(w => frames(7,i => shroomArt(w,i-2)));
+    const web = sized((w,h) => frames(17,i => webArt(w,h,i)));
+    const gear = sized(wheelArt), cradle = sized(cradleArt), shaft = sized(shaftArt), bob = sized(bobArt);
+    const cloud = sized(w => frames(7,i => cloudArt(w,i))), plank = sized(plankArt);
+    const ceiling = {};
+    level.screens.forEach((s,i) => { ceiling[s.zone] = level.height-(i+1)*H; });
+    for (const o of level.things) {
+      switch (o.type) {
+        case 'buckets': bucket(46); break;
+        case 'rope': cord(o.len); gate(o.gate.w,o.gate.h); break;
+        case 'shroom': shroom(o.w || 50); break;
+        case 'web': web(o.w,o.h); break;
+        case 'gear': gear(o.r,o.n || 4); cradle(o.w || 46); break;
+        case 'pendulum': shaft(o.len); bob(o.w || 56); break;
+        case 'cloud': cloud(o.w || 60); break;
+        case 'vane': plank(o.w || 54); break;
+      }
+    }
+
+    const spitDir = new Map();
+    const visible = (x,y,w,h) => y<H && y+h>0 && x<W && x+w>0;
+    const middle = k => round(k.x+k.w/2);
+    function drawToad(c,o,g,t,camY,front) {
+      const x = round(o.x+o.w/2), y = round(o.y+o.h-camY);
+      if (!visible(x-34,y-47,68,47)) return;
+      const f = g.frames+o.phase, next = floor(f/o.period)+1;
+      const blink = next*o.period-f<=15 && next*o.period-f>9 &&
+        o.dirs[next%o.dirs.length]!==o.look;
+      const spit = o.cool>39, look = spit && spitDir.has(o.id) ? spitDir.get(o.id) : o.look;
+      const pose = o.hold ? (o.hold>T.toadHold-5 ? 'gulp' : o.hold%8<4 ? 'puff' : 'full') :
+        spit ? 'spit' : blink ? 'blink' : sin(t/11)>0 ? 'breathe' : 'idle';
+      if (!front && o.hold) blit(c,warm,x-24+look*14,y-38);
+      blit(c,frog[look+1][pose][front ? 1 : 0],x-32,y-40);
+      if (front || o.cool>32) return;
+      // Два блика-стрелки над глазами повторяют направление броска.
+      const ax = x+look*21, ay = y-(look ? 29 : 36)-round(1.4*sin(t/6));
+      for (let j=0; j<2; j++) {
+        const u = ax+j*look*4, v = ay-j*4;
+        const col = j===0 ? gold : cream;
+        if (look) {
+          box(c,ink,u-(look>0 ? 6 : 1),v-1,8,4);
+          box(c,ink,u-(look>0 ? 2 : 1),v-1,4,8);
+          box(c,col,u-(look>0 ? 5 : 0),v,6,2);
+          box(c,col,u-(look>0 ? 1 : 0),v,2,6);
+        } else {
+          for (const d of [-1,1]) {
+            line(c,ink,u-1,v-1,u-1+4*d,v+3,4);
+            line(c,col,u,v,u+4*d,v+4,2);
+          }
+        }
+      }
+    }
+    function drawBuckets(c,o,t,camY,front) {
+      const [a,b] = o.decks, x = middle(a), u = middle(b), d = Math.sign(u-x);
+      const top = round(max((ceiling[o.zone] || 0)+14,o.y-150)-camY);
+      if (top-13>=H || max(a.y,b.y)-camY+46<0) return;
+      if (!front && top>=-12) {
+        const start = min(x,u)+10, end = max(x,u)-10;
+        box(c,ink,start,top-12,end-start,5);
+        box(c,well[2],start,top-11,end-start,3);
+        for (let i=start+round(o.d*d)%8; i<end; i+=8) {
+          box(c,well[4],i,top-11,6);
+          box(c,well[3],i+4,top-10,4,2);
+        }
+      }
+      for (const k of o.decks) {
+        const mx = middle(k), y = round(k.y-camY), w = k.w;
+        if (y+46<0 || mx+w/2<0 || mx-w/2>=W) continue;
+        const art = bucket(w);
+        if (front) {
+          if (y+2<H) blit(c,art.pail,k.x,y+2);
+          continue;
+        }
+        const end = y-17;
+        for (let j=end-10; j>top-9; j-=10) {
+          if (j<-10) break;
+          if (j<H) blit(c,chain,mx-2,j);
+        }
+        if (top>=-12) {
+          c.save();
+          c.translate(mx+(k===a ? d : -d)*10,top);
+          c.rotate(-o.d*d/10);
+          blit(c,wheel,-11,-11);
+          c.restore();
+        }
+        if (y-21<H) blit(c,art.handle,k.x,y-21);
+        const drip = (t+47*k.i)%91;
+        if (drip<17) drop(c,mx+11,y+24+drip*drip/14);
+      }
+    }
+
+    function drawRope(c,o,t,camY) {
+      const {x,len} = o, y = round(o.y-camY), r = o.gate;
+      const slide = o.done ? clamp(o.open/25) : 0;
+      if (slide<1 && visible(r.x,r.y-camY,r.w,r.h+7)) {
+        const img = gate(r.w,r.h), left = round(r.w*slide*slide);
+        if (left<r.w) c.drawImage(img,0,0,r.w-left,img.height,round(r.x)+left,round(r.y-camY),r.w-left,img.height);
+      }
+      const d = x<W/2 ? 1 : -1, wx = x+17*d, fall = o.done ? round(o.open*o.open*0.39) : 0;
+      if (fall<H+len && visible(wx-10,y+12+fall,20,22)) blit(c,weight,wx-9,y+12+fall);
+      if (!visible(x-25,y-9,52,len+34)) return;
+      box(c,ink,min(x,wx)-5,y,27,6);
+      box(c,well[2],min(x,wx)-4,y+1,25,4);
+      box(c,well[4],min(x,wx)-4,y+1,25);
+      bolt(c,wx,y+3);
+      if (!o.done) {
+        box(c,ink,wx-2,y+5,5,10);
+        box(c,brass[3],wx-1,y+5,2,10);
+        const h = max(0,round(len*(1-o.burn/T.ropeBurn))), v = y+h;
+        if (h) c.drawImage(cord(len),0,0,7,h,x-3,y,7,h);
+        if (o.burn) {
+          blit(c,warm,x-24,v-24);
+          flame(c,x,v,floor(t/3)%4);
+          for (let i=0; i<5; i++) {
+            const j = (t+4*i)%16;
+            box(c,i%2 ? fire : gold,x+sin(28*i+j/6)*(j/2+1),v+j,2,2);
+          }
+        } else {
+          const s = round(sin(t/10)), b = floor(t/8)%2;
+          blit(c,warm,x-24,v-23);
+          for (let i=-2; i<=2; i++) {
+            const end = v+5-abs(i)+b;
+            line(c,ink,x+i,v-4,x+i*3+s,end,2);
+            line(c,i%2 ? fire : gold,x+i,v-4,x+i*3+s,end);
+            box(c,cream,x+i*3+s,end,2,2);
+          }
+          oval(c,ink,x,v-5,6,4);
+          oval(c,roots[2],x,v-5,5,3);
+          line(c,gold,x-4,v-5,x+3,v-7,2);
+          star(c,x+8,v-1-s,b ? white : gold,1+b);
+        }
+      }
+      bolt(c,x,y+3,5);
+    }
+    function drawShroom(c,o,camY) {
+      const k = o.decks[0], y = round(k.y-camY);
+      if (!visible(k.x-6,y,k.w+12,48)) return;
+      const a = o.squash/22;
+      const squash = round(4*o.power*a*cos((22-o.squash)*0.44));
+      blit(c,shroom(k.w)[clamp(2+squash,0,6)],k.x-6,y);
+    }
+
+    function drawWeb(c,o,p,t,camY,front) {
+      const {x,w,h} = o, y = round(o.y-camY);
+      if (!visible(x-19,y-22,w+38,h+42)) return;
+      const held = !o.gone && p.ground && p.ground.kind==='web' && p.ground.thing===o.id;
+      if (front) {
+        if (held) {
+          const a = round(p.x+8), v = round(p.y+16-camY);
+          line(c,well[5],a-10,v-4,a+9,v+2);
+          line(c,'#adceef',a+10,v-3,a-9,v+2);
+          box(c,white,a-1,v-2,3,2);
+        }
+        return;
+      }
+      const stage = o.gone ? clamp(1-o.gone/40) : 1-clamp(o.burn/T.webLife);
+      blit(c,web(w,h)[round(stage*16)],x-3,y-3);
+      const side = x+w+18<W-C.WALL ? 1 : -1;
+      const sx = x+(side>0 ? w : 0), sy = y+round(4+3*sin(t/14)+(1-stage)*12);
+      line(c,well[4],sx,y-3,sx,sy);
+      blit(c,spiders[held || o.burn ? 1 : 0],sx-11,sy-7);
+      if (o.burn && !o.gone) {
+        for (let i=0; i<7; i++) {
+          const a = t/39+i*TAU/7, r = (1-stage)*0.41;
+          const u = x+w*(0.5+r*cos(a)), v = y+h*(0.5+r*sin(a));
+          box(c,fire,u-1,v-1,3,3);
+          star(c,u,v,gold,(t+i)%7<3 ? 2 : 1);
+        }
+      } else if (stage && o.gone) star(c,x+w*(0.5+0.38*cos(t/4)),y+h*(0.5+0.4*sin(t/4)),ice);
+    }
+
+    function drawMoth(c,o,p,t,camY) {
+      const x = round(o.x), y = round(o.y-camY);
+      if (!visible(x-25,y-25,50,50)) return;
+      const rush = o.mode==='rush', daze = o.mode==='daze', curious = o.mode==='curious';
+      const dx = curious ? Math.sign(p.x+8-o.x) : round(clamp(o.vx,-1,1));
+      const dy = curious ? Math.sign(p.y-2-o.y) : 0;
+      const gaze = rush ? 9 : daze ? 10 : 4+dy*3+dx;
+      const frame = floor(t/(rush ? 2 : 4))%4;
+      blit(c,cool,x-24,y-25);
+      c.save();
+      c.translate(x,y);
+      c.rotate(daze ? t*0.18 : o.vx*0.11);
+      blit(c,moths[gaze][frame],-18,-16);
+      c.restore();
+      if (daze) {
+        for (let j=0; j<3; j++) {
+          const a = t*0.13+j*TAU/3;
+          star(c,x+cos(a)*13,y-12+sin(a)*4,gold);
+        }
+      } else if (rush) heart(c,x-12*Math.sign(o.vx || 1),y-13-round(t/4)%5,rose);
+    }
+
+    function drawGear(c,o,camY) {
+      const x = round(o.cx), y = round(o.cy-camY), r = o.r;
+      if (y-r-24>=H || y+r+20<0) return;
+      if (visible(x-r-5,y-r-5,r*2+10,r*2+10)) {
+        const img = gear(r,o.n), a = img.width/2;
+        c.save();
+        c.translate(x,y);
+        c.rotate(o.angle);
+        blit(c,img,-a,-a);
+        c.restore();
+        bolt(c,x,y,8);
+        box(c,brass[1],x-4,y-1,9,2);
+      }
+      for (const k of o.decks) {
+        const v = round(k.y-camY);
+        if (visible(k.x,v-20,k.w,38)) blit(c,cradle(k.w),k.x,v-20);
+      }
+    }
+    function drawPendulum(c,o,camY) {
+      const x = round(o.cx), y = round(o.cy-camY), k = o.decks[0], v = round(k.y-camY);
+      if (y-14>=H || v+38<0) return;
+      c.save();
+      c.translate(x,y);
+      c.rotate(-o.angle);
+      blit(c,shaft(o.len),-7,0);
+      c.restore();
+      if (y>=-13) {
+        bolt(c,x,y,12);
+        bolt(c,x,y,7,well);
+        box(c,cream,x-2,y-2,4,3);
+      }
+      if (visible(k.x,v,k.w,38)) blit(c,bob(k.w),k.x,v);
+    }
+    function drawCuckoo(c,o,t,camY) {
+      const y = round(o.y-camY);
+      if (y-50>=H || y<0) return;
+      const len = round(o.reach*o.ext), warning = o.warn>0;
+      const gap = len ? 4 : warning ? min(3,1+floor(o.warn/15)) : 0;
+      c.save();
+      c.translate(round(o.x),y);
+      c.scale(o.side,1);
+      const shake = warning ? round(sin(t*2)*(1+o.warn/30)) : 0;
+      blit(c,shutters[gap],-24,shake-38);
+      if (warning) {
+        const h = 2+floor(o.warn/10);
+        box(c,ink,3,-28-h,5,h+8);
+        box(c,brass[4],4,-27-h,3,h+2);
+        box(c,cream,4,-23,3,2);
+      }
+      if (len) {
+        c.beginPath();
+        c.rect(0,-22,len,22);
+        c.clip();
+        const span = max(0,len-24);
+        if (span>0) {
+          box(c,ink,0,-13,span,5);
+          box(c,brass[3],0,-12,span,3);
+          for (let j=0; j<7; j++) {
+            const u = round(span*j/7), v = round(span*(j+1)/7);
+            line(c,ink,u-1,j%2 ? -7 : -17,v-1,j%2 ? -17 : -7,4);
+            line(c,sky[4],u,j%2 ? -6 : -16,v,j%2 ? -16 : -6,2);
+          }
+        }
+        blit(c,bird[floor(t/5)%2],len-32,-22);
+      }
+      c.restore();
+    }
+
+    function drawRocket(c,o,t,camY,front) {
+      const x = round(o.x+o.w/2), y = round(o.y-camY);
+      if (o.gone || !visible(x-30,y-4,75,78)) return;
+      const heat = o.fuse ? 1-o.fuse/T.fuse : 0;
+      const u = x+round((0.55+heat*1.6)*sin(t*2.7))*(o.fuse ? 1 : 0);
+      const v = y+(o.fuse ? round(heat*sin(t*1.9)) : 0);
+      if (front) {
+        if (o.fuse) {
+          const fx = u+round(17-heat*12), fy = v+round(26+heat*7);
+          blit(c,warm,fx-24,fy-24);
+          star(c,fx,fy,white,2+t%3);
+          for (let i=0; i<5; i++) {
+            const a = i*1.25+t/4, len = 2+((t+i*3)%8)*(0.5+heat);
+            box(c,i%2 ? gold : fire,fx+len*cos(a),fy+len*sin(a),2,2);
+          }
+        }
+        return;
+      }
+      if (o.fly) {
+        blit(c,warm,x-24,y+21);
+        blit(c,exhaust[floor(t/2)%4],x-9,y+36);
+      } else {
+        const fx = u+round(17-heat*12), fy = v+round(26+heat*7);
+        line(c,ink,u+2,v+33,fx-1,fy-1,3);
+        line(c,roots[5],u+3,v+34,fx,fy);
+        oval(c,o.fuse ? white : fire,fx,fy,2);
+      }
+      blit(c,rockets[o.fly || heat>0.63 ? 2 : o.fuse ? 1 : 0],u-12,v);
+      if (o.rider) {
+        box(c,ink,u-11,y+12,22,4);
+        box(c,gold,u-10,y+13,20,2);
+      }
+    }
+    function drawCloud(c,o,t,camY) {
+      const k = o.decks[0], x = round(k.x), y = round(k.y-camY), w = k.w;
+      if (o.gone>30 || !visible(x-20,y-12,w+40,65)) return;
+      if (o.gone) {
+        const f = o.gone/30;
+        for (let i=-2; i<=2; i++) {
+          const r = clamp(floor(3.9-4*f+0.3*cos(i)),0,3);
+          const img = puffs[r], d = floor(img.width/2);
+          blit(c,img,x+w/2+i*w*(0.17+0.13*f)-d,y+11+f*(14*sin(i*9)+15)-d);
+        }
+        return;
+      }
+      const a = clamp(o.wear/T.cloudLife);
+      const stage = o.wear ? 1+min(5,floor(a*6)) : 0;
+      blit(c,cloud(w)[stage],x,y);
+      if (!stage) {
+        const r = 2+round(sin(t/13));
+        oval(c,'#599ce0',x+w/2+12,y+6,r+1);
+        oval(c,'#bcedff',x+w/2+12,y+6,r);
+        box(c,white,x+w/2+11,y+5,2);
+      } else {
+        const d = floor(t/11)%2 ? 1 : -1;
+        drop(c,x+w/2+d*(13+t%11),y+6+(t%11)**2/12);
+        if (a>0.25) {
+          for (let i=0; i<4; i++) {
+            const f = a*2.2-0.55-i*0.32;
+            if (f<0 || f>1) continue;
+            const img = puffs[f<0.52 ? 1 : 0];
+            blit(c,img,x+w/2+(i%2 ? -1 : 1)*(w*0.36+f*8)-5,y+7+f*f*30);
+          }
+        }
+      }
+    }
+    function drawVane(c,o,camY) {
+      const k = o.decks[0], x = round(o.x), y = round(k.y-camY), u = middle(k);
+      if (y-55>=H || y+80<0) return;
+      const dir = o.side<0 ? -1 : 1, span = abs(u-x);
+      box(c,ink,x-5,y-37,11,109);
+      box(c,sky[2],x-4,y-36,9,107);
+      box(c,sky[4],x-3,y-36,2,106);
+      box(c,sky[1],x+2,y-36,2,107);
+      for (const v of [-22,21,65]) {
+        box(c,ink,x-7,y+v,15,7);
+        box(c,brass[3],x-6,y+v+1,13,4);
+        box(c,brass[5],x-5,y+v+1,5,3);
+      }
+      bolt(c,x,y+72,7);
+      c.save();
+      c.translate(x,y);
+      c.scale(dir,1);
+      const fw = max(7,round(43*abs(o.side)));
+      c.drawImage(fish,-floor(fw/2),-46,fw,24);
+      const tail = round(27*abs(o.side));
+      box(c,ink,-tail,9,span+tail,8);
+      box(c,brass[3],-tail,10,span+tail,5);
+      box(c,brass[5],-tail,10,span+tail,2);
+      if (tail>7) {
+        for (let j=0; j<3; j++) {
+          const a = -tail+5*j;
+          for (const d of [-1,1]) {
+            line(c,ink,a-2,11+d*6,a+2,11,4);
+            line(c,wood[4],a-1,12+d*6,a+3,12,2);
+          }
+        }
+        line(c,ink,0,31,span-3,13,4);
+        line(c,sky[3],0,32,span-3,14,2);
+      }
+      poly(c,ink,[span-12,5,span+8,13,span-12,22]);
+      poly(c,gold,[span-11,7,span+5,13,span-11,20]);
+      bolt(c,0,12,8);
+      c.restore();
+      blit(c,plank(k.w),k.x,y);
+      bolt(c,u,y+12,5);
+    }
+
+    function back(c,g,t,camY) {
+      for (const o of g.things) {
+        switch (o.type) {
+          case 'toad': drawToad(c,o,g,t,camY,false); break;
+          case 'buckets': drawBuckets(c,o,t,camY,false); break;
+          case 'rope': drawRope(c,o,t,camY); break;
+          case 'shroom': drawShroom(c,o,camY); break;
+          case 'web': drawWeb(c,o,g.player,t,camY,false); break;
+          case 'moth': drawMoth(c,o,g.player,t,camY); break;
+          case 'gear': drawGear(c,o,camY); break;
+          case 'pendulum': drawPendulum(c,o,camY); break;
+          case 'cuckoo': drawCuckoo(c,o,t,camY); break;
+          case 'rocket': drawRocket(c,o,t,camY,false); break;
+          case 'cloud': drawCloud(c,o,t,camY); break;
+          case 'vane': drawVane(c,o,camY); break;
+        }
+      }
+    }
+    function front(c,g,t,camY) {
+      for (const o of g.things) {
+        switch (o.type) {
+          case 'toad': drawToad(c,o,g,t,camY,true); break;
+          case 'buckets': drawBuckets(c,o,t,camY,true); break;
+          case 'web': drawWeb(c,o,g.player,t,camY,true); break;
+          case 'rocket': drawRocket(c,o,t,camY,true); break;
+        }
+      }
+      drawParticles(c,camY);
+    }
+
+    // Координаты частиц мировые. Рисование не двигает их даже при двух проходах.
+    const particles = [], limit = 192;
+    const sparks = [gold,cream,fire,white], dew = [ice,white,mint,well[4]];
+    let seed = 913;
+    function random() {
+      seed = (Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;
+    }
+    function emit(type,x,y,vx,vy,color,life,gravity=0,delay=0) {
+      if (particles.length<limit) particles.push({type,x,y,vx,vy,color,life,gravity,delay});
+    }
+    function spray(x,y,n,palette,speed,bias=0,type='spark') {
+      for (let j=0; j<n; j++) {
+        const a = PI*random(), v = speed*(0.35+0.65*random());
+        emit(type,x,y,bias+cos(a)*v,-0.5-sin(a)*v,palette[j%palette.length],
+          12+floor(random()*13),type==='smoke' ? 0.035 : 0.14);
+      }
+    }
+    function icon(type,x,y,color,dir=0) {
+      emit(type,x,y,dir*0.48,-1.3,color,30,0.036);
+    }
+    function firework(x,y) {
+      const colors = [rose,gold,mint,ice,'#b389ff','#ff7dc8'];
+      emit('flash',x,y,0,0,cream,10);
+      for (let j=0; j<4; j++) {
+        const count = [42,24,18,18][j], delay = [0,0,10,16][j];
+        const cx = x+[0,0,-52,47][j], cy = y+[0,0,-27,-46][j];
+        for (let i=0; i<count; i++) {
+          const a = TAU*(i+0.3*j)/count;
+          const v = (j===0 ? 4.7 : 2.45)*(0.86+random()*0.22);
+          emit('comet',cx,cy,v*cos(a),v*sin(a)-0.65,colors[(i+2*j)%6],
+            32+floor(random()*21),0.087,delay);
+        }
+      }
+    }
+    function onEvent(e,g) {
+      const {x,y,side} = e;
+      switch (e.type) {
+        case 'gulp':
+          spray(x,y-15,9,dew,2.4);
+          icon('bang',x-21,y-27,gold,-1);
+          break;
+        case 'spit': {
+          const o = g.things.find(o => o.type==='toad' && o.cool && abs(o.x+o.w/2-x)<2 && abs(o.y-y)<20);
+          if (o) spitDir.set(o.id,e.look);
+          spray(x+24*e.look,y+(e.look ? 8 : 0),15,dew,3.8,e.look*1.6);
+          break;
+        }
+        case 'boing':
+          spray(x,y,12,[cream,rose,gold],2.7*e.power);
+          for (const d of [-1,1]) icon('star',x+18*d,y-3,gold,d);
+          break;
+        case 'web':
+          spray(x,y-6,9,dew,1.8);
+          icon('bang',x+15,y-20,ice);
+          break;
+        case 'webout':
+          spray(x,y-9,15,[ice,fire,gold,white],2.6);
+          break;
+        case 'ignite':
+          spray(x,y-9,11,sparks,2.8);
+          icon('star',x-6,y-16,gold,-1);
+          break;
+        case 'snap':
+          spray(x,y,16,[brass[3],gold,well[4]],3.4);
+          icon('star',x,y-9,white);
+          break;
+        case 'moth':
+          for (let j=-1; j<=1; j++) icon('heart',x+8*j,y-18-abs(j)*5,rose,j);
+          spray(x,y-19,9,[rose,cream,'#f3a5ff'],2.4,side);
+          break;
+        case 'cuckoo': {
+          const dir = x<W/2 ? 1 : -1;
+          icon('bang',x+dir*11,y-22,gold,dir);
+          spray(x,y-11,6,sparks,1.7,dir*1.2);
+          break;
+        }
+        case 'knock':
+          spray(x,y-12,9,sparks,3,side*1.6);
+          icon('star',x,y-21,cream,side);
+          break;
+        case 'fuse':
+          spray(x,y,8,sparks,2.1);
+          icon('bang',x+13,y-25,rose,1);
+          break;
+        case 'launch':
+          spray(x,y,13,dew,2.7,0,'smoke');
+          spray(x,y,12,sparks,3.6);
+          break;
+        case 'boom': firework(x,y); break;
+        case 'puff':
+          spray(x,y+5,16,dew,3.6,0,'smoke');
+          icon('bang',x-14,y-7,ice,-1);
+          break;
+      }
+    }
+    function tick(g) {
+      let count = 0;
+      for (const a of particles) {
+        if (a.delay>0) a.delay--;
+        else {
+          a.x += a.vx;
+          a.y += a.vy;
+          if (a.type==='comet') {
+            a.vx *= 0.956;
+            a.vy *= 0.956;
+          }
+          a.vy += a.gravity;
+          a.life--;
+        }
+        if (a.life>0) particles[count++] = a;
+      }
+      particles.length = count;
+      for (const o of g.things) {
+        if (o.type==='rocket' && o.fly && !o.gone) {
+          for (let j=0; j<2; j++) emit('spark',o.x+6+random()*8,o.y+41,
+            random()*2-1,1+random()*3,sparks[o.fly%4],10+floor(random()*8),0.06);
+        }
+      }
+    }
+    function drawParticles(c,camY) {
+      for (const a of particles) {
+        if (a.delay) continue;
+        const x = round(a.x), y = round(a.y-camY), col = a.color, life = a.life;
+        const r = a.type==='flash' ? 64 : 12;
+        if (!visible(x-r,y-r,2*r+1,2*r+1)) continue;
+        if (a.type==='flash') {
+          c.save();
+          c.globalAlpha = life/10;
+          blit(c,flash,x-64,y-64);
+          c.restore();
+        } else if (a.type==='comet') {
+          if (life>8) {
+            line(c,col+'80',x,y,x-a.vx*3,y-a.vy*3);
+            box(c,col,x-1,y-1,3,3);
+          }
+          star(c,x,y,col,life%7<3 ? 2 : 1);
+        } else if (life<5) box(c,col,x,y);
+        else if (a.type==='smoke') {
+          const img = puffs[life>15 ? 1 : 0], d = floor(img.width/2);
+          blit(c,img,x-d,y-d);
+        } else if (a.type==='heart') {
+          for (const d of [-1,1]) {
+            heart(c,x+d,y,ink);
+            heart(c,x,y+d,ink);
+          }
+          heart(c,x,y,col);
+        } else if (a.type==='bang') {
+          box(c,ink,x-2,y-6,5,12);
+          box(c,col,x-1,y-5,3,6);
+          box(c,white,x-1,y-5,1,4);
+          box(c,col,x-1,y+3,3,2);
+        } else if (a.type==='star') star(c,x,y,col,life%9<4 ? 3 : 2);
+        else box(c,col,x,y,2,2);
+      }
+    }
+    function reset() {
+      particles.length = 0;
+      spitDir.clear();
+      seed = 913;
+    }
+    return {back,front,tick,onEvent,reset};
+  }
+  window.FitilThings = {create};
+})();
 
 </script>
 <script>
