@@ -16,103 +16,107 @@
 <body>
 <canvas id="game" width="960" height="720" tabindex="0" aria-label="Игра «Фитиль»"></canvas>
 <script>
-// Сенсорное управление жестами, без кнопок. Жесты превращаются в те же клавиши, что и клавиатура.
-// Свайп влево или вправо: идти, пока палец на экране. Удержание на месте: заряд прыжка;
-// пока заряжаешь, сдвиг пальца вбок задаёт направление; отпустил, и герой прыгает.
+// Сенсорное управление: полупрозрачные кнопки вокруг героя, ездят вместе с ним.
+// ← → идти; ↖ ↗ держать: заряд, отпустить: прыжок в сторону; сам герой: прыжок вверх.
+// Кнопки шлют те же клавиши, что и клавиатура.
 (function () {
   const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || /[?&]touch\b/.test(location.search);
   window.FITIL_TOUCH = touch;
   if (!touch) return;
   document.documentElement.classList.add('touch');
 
-  const HOLD_MS = 110, WALK_PX = 16, AIM_PX = 22;
-
   const style = document.createElement('style');
   style.textContent = `
     html.touch, html.touch body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
     html.touch body { display: block; position: fixed; inset: 0; }
     html.touch canvas { position: absolute; left: 50%; transform: translateX(-50%); }
+    .fb { position: fixed; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%;
+      font: 700 24px/1 system-ui, sans-serif; color: #fff3d6; background: #1c1a36; border: 3px solid #e0a65a; opacity: .5; z-index: 2;
+      will-change: transform; left: 0; top: 0; }
+    .fb.hero { background: transparent; border-style: dashed; }
+    .fb.on { background: #e0a65a; color: #1c1a36; opacity: .75; }
+    html.touch.notplay .fb { display: none; }
     #fpause { position: fixed; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
-      font: 700 15px/1 system-ui, sans-serif; color: #ffe7b8; background: #1c1a3699; border: 2px solid #c9924a99; border-radius: 12px; z-index: 2; }
+      font: 700 15px/1 system-ui, sans-serif; color: #ffe7b8; background: #1c1a36; border: 2px solid #e0a65a; border-radius: 12px; opacity: .5; z-index: 3; }
     html.touch.notplay #fpause { display: none; }
-    #faim { position: fixed; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 3px solid #ffe7b8aa;
-      pointer-events: none; display: none; box-sizing: border-box; z-index: 1; }
-    #faim i { position: absolute; left: 50%; top: 50%; font: 700 26px/1 system-ui, sans-serif; color: #ffe7b8; font-style: normal;
-      transform: translate(-50%, -50%); text-shadow: 0 2px 0 #000a; }
-    #faim.charge { border-color: #ffb54a; box-shadow: 0 0 18px #ffb54a88; }
   `;
   document.head.appendChild(style);
 
   const send = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
   const tap = code => { send('keydown', code); send('keyup', code); };
   const canvas = document.getElementById('game');
+
+  // Счётчики нажатий: две кнопки могут держать одну клавишу.
+  const count = {};
+  const press = code => { if (!count[code]) send('keydown', code); count[code] = (count[code] || 0) + 1; };
+  const release = code => { if (count[code] && --count[code] === 0) send('keyup', code); };
+
+  // dx, dy: смещение центра кнопки от центра героя в долях размера кнопки.
+  const B = 54;
+  const defs = [
+    { ch: '←', dx: -1.15, dy: 0, keys: ['ArrowLeft'] },
+    { ch: '→', dx: 1.15, dy: 0, keys: ['ArrowRight'] },
+    { ch: '↖', dx: -0.95, dy: -1.15, keys: ['ArrowLeft', 'Space'] },
+    { ch: '↗', dx: 0.95, dy: -1.15, keys: ['ArrowRight', 'Space'] },
+    { ch: '', dx: 0, dy: 0, keys: ['Space'], cls: 'hero' }
+  ];
+  const buttons = defs.map(d => {
+    const e = document.createElement('div'); e.className = 'fb ' + (d.cls || ''); e.textContent = d.ch;
+    Object.assign(e.style, { width: B + 'px', height: B + 'px' }); document.body.appendChild(e);
+    let id = null;
+    e.addEventListener('pointerdown', ev => {
+      ev.preventDefault(); ev.stopPropagation(); if (id !== null) return;
+      id = ev.pointerId; try { e.setPointerCapture(id); } catch (x) {}
+      for (const k of d.keys) press(k); e.classList.add('on');
+    });
+    const up = ev => {
+      if (id === null || ev.pointerId !== id) return; id = null; e.classList.remove('on');
+      // Сначала отпускаем прыжок, направление держим ещё пару кадров: прыжок уходит в нужную сторону.
+      if (d.keys.includes('Space')) { release('Space'); const rest = d.keys.filter(k => k !== 'Space'); setTimeout(() => rest.forEach(release), 60); }
+      else d.keys.forEach(release);
+    };
+    e.addEventListener('pointerup', up); e.addEventListener('pointercancel', up); e.addEventListener('lostpointercapture', up);
+    return { e, d };
+  });
+
   const pause = document.createElement('div'); pause.id = 'fpause'; pause.textContent = 'II'; document.body.appendChild(pause);
-  const aim = document.createElement('div'); aim.id = 'faim'; aim.innerHTML = '<i></i>'; document.body.appendChild(aim);
-  const arrow = aim.firstChild;
   pause.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); tap('Escape'); });
 
-  // Нажатые клавиши жеста
-  const down = new Set();
-  const press = code => { if (!down.has(code)) { down.add(code); send('keydown', code); } };
-  const release = code => { if (down.delete(code)) send('keyup', code); };
-  const setDir = d => { if (d < 0) { release('ArrowRight'); press('ArrowLeft'); } else if (d > 0) { release('ArrowLeft'); press('ArrowRight'); } else { release('ArrowLeft'); release('ArrowRight'); } };
-
-  let g = null; // текущий жест: { id, x0, y0, mode: 'wait' | 'walk' | 'charge', timer }
-  const show = (x, y, cls, ch) => { Object.assign(aim.style, { display: 'block', left: x + 'px', top: y + 'px' }); aim.className = cls; arrow.textContent = ch; };
-  const hide = () => { aim.style.display = 'none'; };
-
-  function startCharge() {
-    if (!g || g.mode !== 'wait') return;
-    g.mode = 'charge'; press('Space'); show(g.x0, g.y0, 'charge', '↑');
-  }
-  function menuTap(e) {
-    const F = window.__fitil; if (!F) return false;
+  // Тапы по полю в меню, на паузе и на финале.
+  addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const F = window.__fitil; if (!F) return;
     const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 480, y = (e.clientY - r.top) / r.height * 360;
     if (F.mode === 'title') tap(F.hasSave && x > 96 && x < 186 && y > 140 && y < 168 ? 'KeyN' : 'Enter');
     else if (F.mode === 'pause') tap(x > 140 && x < 340 && y > 202 && y < 230 ? 'KeyR' : x > 140 && x < 340 && y > 233 && y < 262 ? 'KeyM' : 'Escape');
     else if (F.mode === 'win') tap('Enter');
-    else return false;
-    return true;
-  }
-
-  addEventListener('pointerdown', e => {
-    if (e.target === pause) return;
-    e.preventDefault();
-    if (menuTap(e) || g) return; // второй палец игнорируем
-    g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, mode: 'wait', timer: setTimeout(startCharge, HOLD_MS) };
-    try { document.body.setPointerCapture(e.pointerId); } catch (x) {}
   }, { passive: false });
-
-  addEventListener('pointermove', e => {
-    if (!g || e.pointerId !== g.id) return;
-    const dx = e.clientX - g.x0;
-    if (g.mode === 'wait' && Math.abs(dx) > WALK_PX) { clearTimeout(g.timer); g.mode = 'walk'; }
-    if (g.mode === 'walk') { // джойстик: направление по сдвигу от точки касания
-      const d = Math.abs(dx) > WALK_PX / 2 ? Math.sign(dx) : 0; setDir(d); show(g.x0, g.y0, '', d < 0 ? '←' : d > 0 ? '→' : '•');
-    } else if (g.mode === 'charge') {
-      const d = Math.abs(dx) > AIM_PX ? Math.sign(dx) : 0; setDir(d); arrow.textContent = d < 0 ? '↖' : d > 0 ? '↗' : '↑';
-    }
-  });
-
-  function end(e) {
-    if (!g || e.pointerId !== g.id) return;
-    clearTimeout(g.timer);
-    if (g.mode === 'charge') { release('Space'); setTimeout(() => setDir(0), 60); } // направление держим пару кадров после отпускания
-    else setDir(0);
-    g = null; hide();
-  }
-  addEventListener('pointerup', end); addEventListener('pointercancel', end);
   addEventListener('contextmenu', e => e.preventDefault());
-  addEventListener('blur', () => { if (g) { clearTimeout(g.timer); g = null; } for (const c of [...down]) release(c); hide(); });
-  setInterval(() => { const F = window.__fitil; document.documentElement.classList.toggle('notplay', !!F && F.mode !== 'play'); }, 150);
+  addEventListener('blur', () => { for (const k in count) if (count[k]) { count[k] = 0; send('keyup', k); } buttons.forEach(b => b.e.classList.remove('on')); });
 
-  // Поле на весь экран по центру; управлять можно пальцем в любом месте экрана.
+  // Каждый кадр ставим кнопки вокруг героя; у краёв экрана прижимаем внутрь.
+  function follow() {
+    const F = window.__fitil;
+    if (F) {
+      document.documentElement.classList.toggle('notplay', F.mode !== 'play');
+      const p = F.game.player, r = canvas.getBoundingClientRect(), k = r.width / 480;
+      const hx = r.left + (p.x + p.w / 2) * k, hy = r.top + (p.y + p.h / 2 - F.render.cam.y) * k;
+      const W = innerWidth, H = innerHeight;
+      for (const { e, d } of buttons) {
+        const x = Math.max(4, Math.min(W - B - 4, hx + d.dx * B - B / 2)), y = Math.max(4, Math.min(H - B - 4, hy + d.dy * B - B / 2));
+        e.style.transform = `translate(${x}px,${y}px)`;
+      }
+    }
+    requestAnimationFrame(follow);
+  }
+  requestAnimationFrame(follow);
+
+  // Поле как можно крупнее по центру экрана.
   window.FitilMobile = {
     area() { return { w: innerWidth, h: innerHeight }; },
     placed(cw, ch) {
       const top = Math.max(0, (innerHeight - ch) / 2); canvas.style.top = top + 'px';
-      const above = top >= 56; // в портрете кнопка паузы над полем, иначе в углу поверх
-      Object.assign(pause.style, { right: '10px', top: (above ? top - 52 : 8) + 'px' });
+      Object.assign(pause.style, { right: '10px', top: (top >= 56 ? top - 52 : 8) + 'px' });
     }
   };
 })();
@@ -2884,10 +2888,10 @@
     ornament(c,141,31,76);
     ornament(c,240,285,197);
     if (TOUCH) {
-      key(c,'СВАЙП',72,298);
-      label(c,'ИДТИ ВЛЕВО И ВПРАВО',133,301,cream,2);
+      key(c,'КНОПКИ',72,298);
+      label(c,'ВОКРУГ ГЕРОЯ, ГЕРОЙ - ВВЕРХ',133,301,cream,2);
       key(c,'ДЕРЖАТЬ',72,326);
-      label(c,'ПРЫЖОК. ВБОК - НАПРАВЛЕНИЕ',133,327,'#f1d8b8',2);
+      label(c,'ЗАРЯД, ОТПУСТИТЬ - ПРЫЖОК',133,327,'#f1d8b8',2);
     } else {
       key(c,'←',73,297,2);
       key(c,'→',99,297,2);
