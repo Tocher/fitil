@@ -16,9 +16,10 @@
 <body>
 <canvas id="game" width="960" height="720" tabindex="0" aria-label="Игра «Фитиль»"></canvas>
 <script>
-// Сенсорное управление: полупрозрачные кнопки вокруг героя, ездят вместе с ним.
-// ← → идти; ↖ ↗ держать: заряд, отпустить: прыжок в сторону; сам герой: прыжок вверх.
-// Кнопки шлют те же клавиши, что и клавиатура.
+// Сенсорное управление. Кнопки шлют те же клавиши, что и клавиатура.
+// ← → идти; ↖ ↗ держать: заряд, отпустить: прыжок в сторону; ↑ (или сам герой): прыжок вверх.
+// Портрет: игра на всю ширину и высоту над панелью, кнопки в панели снизу (15% высоты).
+// Альбом: игра по центру, кнопки полупрозрачные и ездят вокруг героя.
 (function () {
   const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || /[?&]touch\b/.test(location.search);
   window.FITIL_TOUCH = touch;
@@ -28,41 +29,55 @@
   const style = document.createElement('style');
   style.textContent = `
     html.touch, html.touch body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-    html.touch body { display: block; position: fixed; inset: 0; }
+    html.touch body { display: block; position: fixed; inset: 0; background: #07080d; }
     html.touch canvas { position: absolute; left: 50%; transform: translateX(-50%); }
     .fb { position: fixed; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 50%;
       font: 700 24px/1 system-ui, sans-serif; color: #fff3d6; background: #1c1a36; border: 3px solid #e0a65a; opacity: .5; z-index: 2;
-      will-change: transform; left: 0; top: 0; }
+      left: 0; top: 0; }
     .fb.hero { background: transparent; border-style: dashed; }
-    .fb.on { background: #e0a65a; color: #1c1a36; opacity: .75; }
+    .fb.on { background: #e0a65a; color: #1c1a36; opacity: .8; }
     html.touch.notplay .fb { display: none; }
-    #fpause { position: fixed; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
-      font: 700 15px/1 system-ui, sans-serif; color: #ffe7b8; background: #1c1a36; border: 2px solid #e0a65a; border-radius: 12px; opacity: .5; z-index: 3; }
-    html.touch.notplay #fpause { display: none; }
+    #fpanel { position: fixed; left: 0; right: 0; bottom: 0; display: none; z-index: 1; box-sizing: border-box;
+      border-top: 3px solid #e0a65a; box-shadow: 0 -3px 0 #0b0a18, inset 0 3px 0 #ffde9a33;
+      background:
+        linear-gradient(#0000 0 calc(100% - 6px), #0b0a18 0),
+        repeating-linear-gradient(90deg, #0000 0 46px, #120f26 46px 49px),
+        repeating-linear-gradient(#2a2347 0 16px, #120f26 16px 19px);
+      background-color: #231d3d; }
+    #fpanel::before, #fpanel::after { content: ''; position: absolute; top: 8px; width: 10px; height: 10px; background: #e0a65a;
+      box-shadow: 0 0 0 2px #0b0a18, inset -3px -3px 0 #8a5a2a; }
+    #fpanel::before { left: 10px; } #fpanel::after { right: 10px; }
+    html.touch.portrait #fpanel { display: block; }
+    .fsm { position: fixed; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+      font: 700 16px/1 system-ui, sans-serif; color: #ffe7b8; background: #1c1a36; border: 2px solid #e0a65a; border-radius: 10px; z-index: 3; }
+    html.touch:not(.portrait) .fsm { opacity: .5; }
+    html.touch:not(.portrait) #fsound { display: none; }
+    html.touch.notplay .fsm { display: none; }
   `;
   document.head.appendChild(style);
 
   const send = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
   const tap = code => { send('keydown', code); send('keyup', code); };
   const canvas = document.getElementById('game');
+  const add = (cls, text, id) => { const e = document.createElement('div'); e.className = cls; e.textContent = text; if (id) e.id = id; document.body.appendChild(e); return e; };
+  add('', '', 'fpanel');
 
   // Счётчики нажатий: две кнопки могут держать одну клавишу.
   const count = {};
   const press = code => { if (!count[code]) send('keydown', code); count[code] = (count[code] || 0) + 1; };
   const release = code => { if (count[code] && --count[code] === 0) send('keyup', code); };
 
-  // dx, dy: смещение центра кнопки от центра героя в долях размера кнопки.
-  const B = 54;
+  // dx, dy: смещение центра кнопки от центра кластера в долях размера кнопки.
   const defs = [
     { ch: '←', dx: -1.15, dy: 0, keys: ['ArrowLeft'] },
     { ch: '→', dx: 1.15, dy: 0, keys: ['ArrowRight'] },
     { ch: '↖', dx: -0.95, dy: -1.15, keys: ['ArrowLeft', 'Space'] },
     { ch: '↗', dx: 0.95, dy: -1.15, keys: ['ArrowRight', 'Space'] },
-    { ch: '', dx: 0, dy: 0, keys: ['Space'], cls: 'hero' }
+    { ch: '↑', dx: 0, dy: 0, keys: ['Space'], hero: true }
   ];
+  let B = 54;
   const buttons = defs.map(d => {
-    const e = document.createElement('div'); e.className = 'fb ' + (d.cls || ''); e.textContent = d.ch;
-    Object.assign(e.style, { width: B + 'px', height: B + 'px' }); document.body.appendChild(e);
+    const e = add('fb', d.ch);
     let id = null;
     e.addEventListener('pointerdown', ev => {
       ev.preventDefault(); ev.stopPropagation(); if (id !== null) return;
@@ -78,15 +93,23 @@
     e.addEventListener('pointerup', up); e.addEventListener('pointercancel', up); e.addEventListener('lostpointercapture', up);
     return { e, d };
   });
+  const place = (cx, cy) => {
+    for (const { e, d } of buttons) {
+      const x = Math.max(4, Math.min(innerWidth - B - 4, cx + d.dx * B - B / 2)), y = Math.max(4, Math.min(innerHeight - B - 4, cy + d.dy * B - B / 2));
+      Object.assign(e.style, { width: B + 'px', height: B + 'px', transform: `translate(${x}px,${y}px)` });
+    }
+  };
 
-  const pause = document.createElement('div'); pause.id = 'fpause'; pause.textContent = 'II'; document.body.appendChild(pause);
+  const pause = add('fsm', 'II', 'fpause'), sound = add('fsm', '♪', 'fsound');
   pause.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); tap('Escape'); });
+  sound.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); tap('KeyM'); });
 
-  // Тапы по полю в меню, на паузе и на финале.
+  let viewH = 360, portrait = false, panelH = 0;
+  // Тапы по полю в меню, на паузе и на финале (меню нарисовано по центру высокого кадра).
   addEventListener('pointerdown', e => {
     e.preventDefault();
     const F = window.__fitil; if (!F) return;
-    const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 480, y = (e.clientY - r.top) / r.height * 360;
+    const r = canvas.getBoundingClientRect(), k = r.width / 480, x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k - Math.round((viewH - 360) / 2);
     if (F.mode === 'title') tap(F.hasSave && x > 96 && x < 186 && y > 140 && y < 168 ? 'KeyN' : 'Enter');
     else if (F.mode === 'pause') tap(x > 140 && x < 340 && y > 202 && y < 230 ? 'KeyR' : x > 140 && x < 340 && y > 233 && y < 262 ? 'KeyM' : 'Escape');
     else if (F.mode === 'win') tap('Enter');
@@ -94,29 +117,47 @@
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('blur', () => { for (const k in count) if (count[k]) { count[k] = 0; send('keyup', k); } buttons.forEach(b => b.e.classList.remove('on')); });
 
-  // Каждый кадр ставим кнопки вокруг героя; у краёв экрана прижимаем внутрь.
+  // В альбоме кнопки каждый кадр встают вокруг героя.
   function follow() {
     const F = window.__fitil;
     if (F) {
       document.documentElement.classList.toggle('notplay', F.mode !== 'play');
-      const p = F.game.player, r = canvas.getBoundingClientRect(), k = r.width / 480;
-      const hx = r.left + (p.x + p.w / 2) * k, hy = r.top + (p.y + p.h / 2 - F.render.cam.y) * k;
-      const W = innerWidth, H = innerHeight;
-      for (const { e, d } of buttons) {
-        const x = Math.max(4, Math.min(W - B - 4, hx + d.dx * B - B / 2)), y = Math.max(4, Math.min(H - B - 4, hy + d.dy * B - B / 2));
-        e.style.transform = `translate(${x}px,${y}px)`;
+      if (!portrait) {
+        const p = F.game.player, r = canvas.getBoundingClientRect(), k = r.width / 480;
+        place(r.left + (p.x + p.w / 2) * k, r.top + (p.y + p.h / 2 - F.render.cam.y) * k);
       }
     }
     requestAnimationFrame(follow);
   }
   requestAnimationFrame(follow);
 
-  // Поле как можно крупнее по центру экрана.
   window.FitilMobile = {
-    area() { return { w: innerWidth, h: innerHeight }; },
-    placed(cw, ch) {
-      const top = Math.max(0, (innerHeight - ch) / 2); canvas.style.top = top + 'px';
-      Object.assign(pause.style, { right: '10px', top: (top >= 56 ? top - 52 : 8) + 'px' });
+    layout() {
+      const w = innerWidth, h = innerHeight;
+      panelH = Math.round(h * 0.15);
+      const k = w / 480, vh = Math.floor((h - panelH) / k);
+      portrait = h > w && vh >= 360;
+      document.documentElement.classList.toggle('portrait', portrait);
+      if (portrait) return { k, viewH: vh };
+      const k2 = Math.min(w / 480, h / 360); return { k: k2, viewH: 360 };
+    },
+    placed(cw, ch, vh) {
+      viewH = vh;
+      const w = innerWidth, h = innerHeight;
+      if (portrait) {
+        canvas.style.top = '0px';
+        const panel = document.getElementById('fpanel'); panel.style.height = (h - ch) + 'px';
+        const ph = h - ch;
+        B = Math.max(36, Math.min(54, Math.floor((ph - 12) / 2.2))); // два ряда кнопок с перекрытием влезают в панель
+        place(w / 2, ch + ph / 2 + B * 0.575 + 1);
+        const s = Math.min(44, ph - 24), sy = ch + (ph - s) / 2 + 2;
+        Object.assign(pause.style, { width: s + 'px', height: s + 'px', left: '22px', right: '', top: sy + 'px' });
+        Object.assign(sound.style, { width: s + 'px', height: s + 'px', right: '22px', left: '', top: sy + 'px' });
+      } else {
+        B = 54;
+        const top = Math.max(0, (h - ch) / 2); canvas.style.top = top + 'px';
+        Object.assign(pause.style, { width: '44px', height: '44px', right: '10px', left: '', top: '8px' });
+      }
     }
   };
 })();
@@ -2889,7 +2930,7 @@
     ornament(c,240,285,197);
     if (TOUCH) {
       key(c,'КНОПКИ',72,298);
-      label(c,'ВОКРУГ ГЕРОЯ, ГЕРОЙ - ВВЕРХ',133,301,cream,2);
+      label(c,'ИДТИ И ПРЫГАТЬ',133,301,cream,2);
       key(c,'ДЕРЖАТЬ',72,326);
       label(c,'ЗАРЯД, ОТПУСТИТЬ - ПРЫЖОК',133,327,'#f1d8b8',2);
     } else {
@@ -3249,7 +3290,7 @@
         label(c,'ЗАНОВО',136,149);
       }
     }
-    function draw(g, ui) {
+    function paint(g, ui, hudOn, overlayOn) {
       if (ui.mode === 'title') drawTitle(ui);
       else {
         const p = g.player;
@@ -3283,11 +3324,40 @@
         if (p.hold !== 'toad' || won) hero(c,x,y,ticks,pose,p.facing,max(p.charge,flash/9));
         things.front(c,g,ticks,camY);
         c.restore();
-        if (won) results(c,g,ticks);
-        else if (ui.mode === 'pause') pauseScreen(c,ticks,ui.muted);
-        else hud(c,g,C,x,y,zoneTime,zoneName);
+        if (won) { if (overlayOn) results(c,g,ticks); }
+        else if (ui.mode === 'pause') { if (overlayOn) pauseScreen(c,ticks,ui.muted); }
+        else if (hudOn) hud(c,g,C,x,y,zoneTime,zoneName);
       }
-      screen.drawImage(c.canvas,0,0);
+    }
+    // ui.viewH > H: высокий кадр для телефона в портрете. Собираем его из нескольких проходов по H,
+    // каждый со своей камерой; верхний проход несёт HUD, меню и пауза рисуются по центру.
+    const ov = layer();
+    function draw(g, ui) {
+      const vh = ui.viewH || H;
+      if (vh <= H) { paint(g,ui,true,true); screen.drawImage(c.canvas,0,0); return; }
+      const mid = round((vh-H)/2);
+      if (ui.mode === 'title') {
+        paint(g,ui,false,false);
+        // Сверху и снизу заливаем средним цветом крайней строки заставки с мягким переходом.
+        const avg = y => { const d = c.getImageData(0,y,W,1).data; let r = 0, gg = 0, bb = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i+1]; bb += d[i+2]; } const n = d.length/4; return [r/n|0,gg/n|0,bb/n|0]; };
+        const fill = (rgb, y0, y1, toward) => { const gr = screen.createLinearGradient(0,y0,0,y1), col = 'rgb('+rgb+')'; gr.addColorStop(toward ? 0 : 1,'#07080d'); gr.addColorStop(toward ? 1 : 0,col); screen.fillStyle = gr; screen.fillRect(0,y0,W,y1-y0); };
+        fill(avg(0),0,mid+1,true); fill(avg(H-1),mid+H-1,vh,false);
+        screen.drawImage(c.canvas,0,mid);
+        return;
+      }
+      const cy = cam.y, top = max(0,min(level.height-vh,round(cy-(vh-H)*0.7)));
+      for (let i = 0, n = Math.ceil(vh/H); i < n; i++) {
+        const oy = min(i*H,vh-H);
+        cam.y = top+oy; paint(g,ui,i === 0,false); screen.drawImage(c.canvas,0,oy);
+      }
+      cam.y = cy;
+      const won = ui.mode === 'win' || g.won;
+      if (ui.mode === 'pause' || won) {
+        ov.clearRect(0,0,W,H);
+        if (won) results(ov,g,ticks); else pauseScreen(ov,ticks,ui.muted);
+        if (!won) { screen.fillStyle = '#060820af'; screen.fillRect(0,0,W,mid); screen.fillRect(0,mid+H,W,vh-mid-H); }
+        screen.drawImage(ov.canvas,0,mid);
+      }
     }
     return {resize,reset,tick,onEvent,draw,cam};
   }
@@ -3301,7 +3371,7 @@
   const C = FitilCore, level = C.buildLevel(FITIL_SCREENS), canvas = document.getElementById('game');
   const render = FitilRender.create(canvas, level, C);
   const SAVE = 'fitil-save-v2', keys = {};
-  let game = C.createGame(level), mode = 'title', muted = false, hasSave = false, last = 0, acc = 0, needRelease = false;
+  let viewH = C.H, game = C.createGame(level), mode = 'title', muted = false, hasSave = false, last = 0, acc = 0, needRelease = false;
 
   const store = { get() { try { return JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return null; } },
     set(v) { try { v ? localStorage.setItem(SAVE, JSON.stringify(v)) : localStorage.removeItem(SAVE); } catch (e) {} } };
@@ -3364,8 +3434,8 @@
   }
   function fit() {
     const M = window.FitilMobile;
-    if (M) { const a = M.area(), k = Math.min(a.w / C.W, a.h / C.H), s = Math.max(1, Math.round(k * (window.devicePixelRatio || 1)));
-      canvas.width = C.W * s; canvas.height = C.H * s; canvas.style.width = C.W * k + 'px'; canvas.style.height = C.H * k + 'px'; render.resize(s); M.placed(C.W * k, C.H * k); return; }
+    if (M) { const L = M.layout(), k = L.k, s = Math.max(1, Math.round(k * (window.devicePixelRatio || 1))); viewH = L.viewH;
+      canvas.width = C.W * s; canvas.height = viewH * s; canvas.style.width = C.W * k + 'px'; canvas.style.height = viewH * k + 'px'; render.resize(s); M.placed(C.W * k, viewH * k, viewH); return; }
     const dpr = window.devicePixelRatio || 1, s = Math.max(1, Math.floor(Math.min(innerWidth * dpr / C.W, innerHeight * dpr / C.H)));
     canvas.width = C.W * s; canvas.height = C.H * s; canvas.style.width = C.W * s / dpr + 'px'; canvas.style.height = C.H * s / dpr + 'px'; render.resize(s);
   }
@@ -3374,7 +3444,7 @@
   function frame(t) {
     acc = Math.min(acc + (t - last) / 1000, 0.1); last = t;
     while (acc >= 1 / 60) { acc -= 1 / 60; if (mode === 'play') { C.step(game, input()); flush(); if (game.won) mode = 'win'; } render.tick(game, mode); }
-    render.draw(game, { mode, muted, hasSave }); requestAnimationFrame(frame);
+    render.draw(game, { mode, muted, hasSave, viewH }); requestAnimationFrame(frame);
   }
   requestAnimationFrame(t => { last = t; frame(t); });
   window.__fitil = { get game() { return game; }, get mode() { return mode; }, get hasSave() { return hasSave; }, set mode(v) { mode = v; }, level, step: C.step, flush, render };
